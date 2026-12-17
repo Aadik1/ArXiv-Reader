@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { rank, parseKeywords } from '#lib/bm25.ts';
 	import type { Paper } from '#lib/types.ts';
+	import Swipe from '#lib/Swipe.svelte';
 
 	let cats = $state('cond-mat.mes-hall, quant-ph');
 	let keywords = $state('electron-phonon, NEGF, quantum transport, -density functional');
@@ -9,6 +10,9 @@
 	let source = $state('');
 	let loading = $state(true);
 	let showAll = $state(false);
+	let swiping = $state(false);
+	let saved = $state<string[]>([]);
+	let skipped = $state<string[]>([]);
 	let openId = $state<string | null>(null);
 	let ready = false;
 
@@ -21,6 +25,7 @@
 	const shown = $derived(hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked);
 	const current = $derived(shown.findIndex((r) => r.paper.id === openId));
 	const open = $derived(current >= 0 ? shown[current].paper : null);
+	const queue = $derived(shown.map((r) => r.paper).filter((p) => !saved.includes(p.id) && !skipped.includes(p.id)));
 	const hidden = $derived(ranked.length - shown.length);
 
 	let error = $state('');
@@ -46,18 +51,20 @@
 	}
 
 	onMount(() => {
-		const saved = localStorage.getItem('arxiv-reader:settings');
-		if (saved) {
-			const s = JSON.parse(saved);
+		const raw = localStorage.getItem('arxiv-reader:settings');
+		if (raw) {
+			const s = JSON.parse(raw);
 			cats = s.cats ?? cats;
 			keywords = s.keywords ?? keywords;
+			saved = s.saved ?? [];
+			skipped = s.skipped ?? [];
 		}
 		ready = true;
 		load();
 	});
 
 	$effect(() => {
-		const s = JSON.stringify({ cats, keywords });
+		const s = JSON.stringify({ cats, keywords, saved, skipped });
 		if (ready) localStorage.setItem('arxiv-reader:settings', s);
 	});
 
@@ -88,6 +95,10 @@
 			The Daily <span class="text-arxiv">Preprint</span>
 		</h1>
 		<p class="mt-2 text-xs tracking-widest text-muted uppercase">{today}</p>
+		<button onclick={() => (swiping = true)} disabled={loading || !queue.length}
+			class="mt-4 rounded-full bg-arxiv px-5 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
+			Swipe through {queue.length} · {saved.length} saved
+		</button>
 	</header>
 
 	<div class="mt-8 grid gap-10 md:grid-cols-[15rem_1fr]">
@@ -165,4 +176,12 @@
 		<iframe title={open.title} src={open.pdf} class="w-full flex-1 bg-white"></iframe>
 		<p class="border-t border-rule px-4 py-2 text-xs text-muted">If the PDF doesn't appear, your browser blocked embedding. Use "Open". Shortcuts: j next · k previous · Esc close</p>
 	</section>
+{/if}
+
+{#if swiping}
+	<Swipe papers={queue}
+		onsave={(p) => (saved = [...saved, p.id])}
+		onskip={(p) => (skipped = [...skipped, p.id])}
+		onread={(p) => (openId = p.id)}
+		onclose={() => (swiping = false)} />
 {/if}
