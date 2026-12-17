@@ -3,11 +3,12 @@
 	import { rank, parseKeywords } from '#lib/bm25.ts';
 	import type { Paper } from '#lib/types.ts';
 	import Swipe from '#lib/Swipe.svelte';
+	import CategoryPicker from '#lib/CategoryPicker.svelte';
 	import Library from '#lib/Library.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
 	import { library } from '#lib/library.svelte.ts';
 
-	let cats = $state('cond-mat.mes-hall, quant-ph');
+	let cats = $state<string[]>(['cond-mat.mes-hall', 'quant-ph']);
 	let keywords = $state('electron-phonon, NEGF, quantum transport, -density functional');
 	let papers = $state<Paper[]>([]);
 	let source = $state('');
@@ -35,7 +36,7 @@
 		loading = true;
 		error = '';
 		try {
-			const q = cats.split(',').map((c) => c.trim()).filter(Boolean).join(',');
+			const q = cats.join(',');
 			const res = await fetch(`/api/papers?cats=${encodeURIComponent(q)}`, {
 				signal: AbortSignal.timeout(20000)
 			});
@@ -55,7 +56,8 @@
 		const raw = localStorage.getItem('arxiv-reader:settings');
 		if (raw) {
 			const s = JSON.parse(raw);
-			cats = s.cats ?? cats;
+			if (Array.isArray(s.cats)) cats = s.cats;
+			else if (typeof s.cats === 'string') cats = s.cats.split(',').map((c: string) => c.trim()).filter(Boolean);
 			keywords = s.keywords ?? keywords;
 		}
 		library.load();
@@ -110,11 +112,10 @@
 	{:else}
 	<div class="mt-8 grid gap-10 md:grid-cols-[15rem_1fr]">
 		<aside class="space-y-6 text-sm md:sticky md:top-6 md:self-start">
-			<label class="block">
+			<div>
 				<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Categories</span>
-				<input bind:value={cats} onchange={load}
-					class="w-full rounded-sm border border-rule bg-white/60 px-3 py-2 focus:border-arxiv focus:outline-none" />
-			</label>
+				<CategoryPicker bind:value={cats} onchange={load} />
+			</div>
 			<label class="block">
 				<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Keywords</span>
 				<textarea bind:value={keywords} rows="5"
