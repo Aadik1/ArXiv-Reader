@@ -36,7 +36,9 @@ export function parseAtom(xml: string): Paper[] {
 export async function fetchRecent(cats: string[], max = 200): Promise<Paper[]> {
 	const q = cats.map((c) => `cat:${c}`).join('+OR+');
 	const url = `https://export.arxiv.org/api/query?search_query=${q}&sortBy=submittedDate&sortOrder=descending&start=0&max_results=${max}`;
-	const res = await fetch(url, { headers: { 'User-Agent': 'arxiv-reader/0.1' } });
+	const res = await fetch(url, { headers: { 'User-Agent': 'arxiv-reader/0.1' },
+		signal: AbortSignal.timeout(10000)
+	});
 	if (!res.ok) throw new Error(`arXiv responded ${res.status}`);
 	return parseAtom(await res.text());
 }

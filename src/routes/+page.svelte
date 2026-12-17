@@ -19,14 +19,26 @@
 	const shown = $derived(hasKeywords ? ranked.filter((r) => r.score > 0) : ranked);
 	const hidden = $derived(ranked.length - shown.length);
 
+	let error = $state('');
+
 	async function load() {
 		loading = true;
-		const q = cats.split(',').map((c) => c.trim()).filter(Boolean).join(',');
-		const res = await fetch(`/api/papers?cats=${encodeURIComponent(q)}`);
-		const data = await res.json();
-		papers = data.papers;
-		source = data.source;
-		loading = false;
+		error = '';
+		try {
+			const q = cats.split(',').map((c) => c.trim()).filter(Boolean).join(',');
+			const res = await fetch(`/api/papers?cats=${encodeURIComponent(q)}`, {
+				signal: AbortSignal.timeout(20000)
+			});
+			if (!res.ok) throw new Error(`Server error ${res.status}`);
+			const data = await res.json();
+			papers = data.papers;
+			source = data.source;
+			if (data.error) error = data.error;
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			loading = false;
+		}
 	}
 
 	onMount(() => {
@@ -80,6 +92,9 @@
 		<main>
 			{#if loading}
 				<p class="font-serif text-muted italic">Fetching today's papers…</p>
+			{:else if error && papers.length === 0}
+				<p class="border-l-2 border-arxiv pl-3 text-sm">Couldn't load papers: {error}
+					<button onclick={load} class="ml-2 font-semibold text-arxiv underline">Retry</button></p>
 			{:else}
 				<p class="mb-2 text-xs tracking-widest text-muted uppercase">
 					{shown.length} papers{hidden ? ` · ${hidden} filtered out` : ''}
