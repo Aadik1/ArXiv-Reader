@@ -22,7 +22,7 @@ export interface GeneratedFilter {
 
 const ids = new Set(ALL_CATEGORIES.map((c) => c.id));
 
-function prompt(description: string) {
+export function buildPrompt(description: string) {
 	return `You turn a researcher's description of what they want to read into a keyword filter for daily arXiv listings.
 
 Reply with ONLY a JSON object: {"include": string[], "exclude": string[], "categories": string[]}
@@ -34,7 +34,7 @@ Reply with ONLY a JSON object: {"include": string[], "exclude": string[], "categ
 Description: ${description}`;
 }
 
-function parse(text: string): GeneratedFilter {
+export function parseFilter(text: string): GeneratedFilter {
 	const m = text.match(/\{[\s\S]*\}/);
 	if (!m) throw new Error('The model did not return a filter. Try rephrasing.');
 	const d = JSON.parse(m[0]);
@@ -62,7 +62,7 @@ export async function generateFilter(description: string, s: AiSettings): Promis
 			body: JSON.stringify({
 				model: s.model,
 				max_tokens: 600,
-				messages: [{ role: 'user', content: prompt(description) }]
+				messages: [{ role: 'user', content: buildPrompt(description) }]
 			})
 		});
 	} else {
@@ -71,7 +71,7 @@ export async function generateFilter(description: string, s: AiSettings): Promis
 			headers: { 'content-type': 'application/json', ...(s.key ? { authorization: `Bearer ${s.key}` } : {}) },
 			body: JSON.stringify({
 				model: s.model,
-				messages: [{ role: 'user', content: prompt(description) }]
+				messages: [{ role: 'user', content: buildPrompt(description) }]
 			})
 		});
 	}
@@ -82,5 +82,31 @@ export async function generateFilter(description: string, s: AiSettings): Promis
 	const data = await res.json();
 	const text: string =
 		s.provider === 'anthropic' ? (data.content?.[0]?.text ?? '') : (data.choices?.[0]?.message?.content ?? '');
-	return parse(text);
+	return parseFilter(text);
+}
+
+const FILLER = new Set(
+	'i want to read about papers paper on in of the a an and or with for from that which using use via into by at as is are be some any all new recent latest research studies study work works interested like looking find show me my about related regarding focus focusing especially mainly plus also including include'.split(
+		' '
+	)
+);
+
+/** No-AI fallback: pulls phrases out of plain text and treats "skip/exclude/without X" as exclusions. */
+export function localFilter(description: string): GeneratedFilter {
+	let text = description.toLowerCase().replace(/[()"]/g, ' ');
+	const exclude: string[] = [];
+	text = text.replace(/\b(?:skip|exclude|excluding|without|ignore|except|avoid|not|no)\s+(?:any\s+|the\s+)?([^,.;]+)/g, (_, x: string) => {
+		const t = x.replace(/^(pure|just|only)\s+/, '').trim();
+		if (t) exclude.push(t);
+		return ' ';
+	});
+	const include = new Set<string>();
+	for (const chunk of text.split(/[,.;\n]|\band\b|\bor\b|\bwith\b|\bin\b|\bfor\b/)) {
+		const words = chunk.split(/\s+/).filter((w) => w && !FILLER.has(w));
+		if (!words.length) continue;
+		const phrase = words.slice(0, 4).join(' ');
+		if (phrase.length > 2) include.add(phrase);
+		if (words.length > 1) for (const w of words) if (w.length > 4) include.add(w);
+	}
+	return { include: [...include].slice(0, 15), exclude: [...new Set(exclude)].slice(0, 6), categories: [] };
 }
