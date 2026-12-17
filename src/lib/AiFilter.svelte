@@ -32,7 +32,7 @@
 	async function loginOpenRouter() {
 		const verifier = b64(crypto.getRandomValues(new Uint8Array(32)).buffer);
 		const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-		sessionStorage.setItem('arxiv-reader:or-verifier', verifier);
+		localStorage.setItem('arxiv-reader:or-verifier', verifier);
 		const u = new URL('https://openrouter.ai/auth');
 		u.searchParams.set('callback_url', window.location.origin + '/');
 		u.searchParams.set('code_challenge', challenge);
@@ -43,11 +43,17 @@
 	async function finishLogin() {
 		const url = new URL(window.location.href);
 		const code = url.searchParams.get('code');
-		const verifier = sessionStorage.getItem('arxiv-reader:or-verifier');
-		if (!code || !verifier) return;
-		sessionStorage.removeItem('arxiv-reader:or-verifier');
+		if (!code) return;
+		const verifier = localStorage.getItem('arxiv-reader:or-verifier');
+		localStorage.removeItem('arxiv-reader:or-verifier');
 		url.searchParams.delete('code');
 		history.replaceState(null, '', url.pathname + url.search);
+		if (!verifier) {
+			// Happens when the login was started in a different window or app than the one it returned to (common with home-screen apps on iPhone).
+			error = "Login finished in a different window than it started in, so it couldn't be completed. Try again, or paste your OpenRouter key under AI settings instead.";
+			showSettings = true;
+			return;
+		}
 		try {
 			const res = await fetch('https://openrouter.ai/api/v1/auth/keys', {
 				method: 'POST',
@@ -61,6 +67,7 @@
 			done = 'Logged in with OpenRouter. Describe what you want and press Create filter.';
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
+			showSettings = true;
 		}
 	}
 
@@ -130,7 +137,7 @@
 				<p class="font-semibold text-ink">Logged in with OpenRouter ✓</p>
 			{:else}
 				<button onclick={loginOpenRouter} class="w-full rounded-full border border-arxiv px-3 py-2 font-semibold text-arxiv hover:bg-arxiv/5">Log in with OpenRouter</button>
-				<p class="text-muted">Sign in to your own account and pick a model. No key to copy. Needs a small credit, or choose a free model.</p>
+				<p class="text-muted">Sign in to your own account. Needs a small credit, or choose a free model. If you installed the app on your iPhone, this can fail: paste a key from openrouter.ai/keys below instead.</p>
 				<p class="pt-1 font-semibold text-muted">Or use your own key</p>
 			{/if}
 			<div class="flex gap-3">
