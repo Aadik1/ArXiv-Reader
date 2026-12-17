@@ -13,6 +13,11 @@ class Library {
 	papers = $state<Record<string, Paper>>({});
 	projects = $state<Project[]>([]);
 	notes = $state<Record<string, string>>({});
+	/** Tombstones, so a deletion on one device isn't undone by another during sync. */
+	removed = $state<string[]>([]);
+	removedProjects = $state<string[]>([]);
+	/** Bumped on every change; sync watches it. */
+	rev = $state(0);
 
 	get ids() {
 		return Object.keys(this.papers);
@@ -26,16 +31,63 @@ class Library {
 			this.papers = d.papers ?? {};
 			this.projects = d.projects ?? [];
 			this.notes = d.notes ?? {};
+			this.removed = d.removed ?? [];
+			this.removedProjects = d.removedProjects ?? [];
 		} catch {
 			/* corrupt data: start empty rather than crash */
 		}
 	}
 
+	snapshot() {
+		return {
+			papers: $state.snapshot(this.papers),
+			projects: $state.snapshot(this.projects),
+			notes: $state.snapshot(this.notes),
+			removed: $state.snapshot(this.removed),
+			removedProjects: $state.snapshot(this.removedProjects)
+		};
+	}
+
 	private persist() {
-		localStorage.setItem(
-			KEY,
-			JSON.stringify({ papers: this.papers, projects: this.projects, notes: this.notes })
-		);
+		localStorage.setItem(KEY, JSON.stringify(this.snapshot()));
+		this.rev++;
+	}
+
+	/** Restore from a backup file: unlike a sync, it brings back things you had deleted since. */
+	restore(r: Partial<ReturnType<Library['snapshot']>>) {
+		const back = new Set(Object.keys(r.papers ?? {}));
+		const backProjects = new Set((r.projects ?? []).map((p) => p.id));
+		this.removed = this.removed.filter((x) => !back.has(x));
+		this.removedProjects = this.removedProjects.filter((x) => !backProjects.has(x));
+		this.merge({ ...r, removed: [], removedProjects: [] });
+	}
+
+	/** Merge a copy from another device into this one (union, minus tombstones). */
+	merge(r: Partial<ReturnType<Library['snapshot']>>) {
+		const removed = new Set([...this.removed, ...(r.removed ?? [])]);
+		const removedProjects = new Set([...this.removedProjects, ...(r.removedProjects ?? [])]);
+		this.removed = [...removed];
+		this.removedProjects = [...removedProjects];
+		for (const [id, p] of Object.entries(r.papers ?? {})) {
+			if (!removed.has(id) && !(id in this.papers)) this.papers[id] = p;
+		}
+		for (const id of removed) {
+			delete this.papers[id];
+			delete this.notes[id];
+		}
+		this.projects = this.projects.filter((p) => !removedProjects.has(p.id));
+		for (const rp of r.projects ?? []) {
+			if (removedProjects.has(rp.id)) continue;
+			const ids = rp.ids.filter((x) => !removed.has(x));
+			const mine = this.projects.find((p) => p.id === rp.id);
+			if (!mine) this.projects.push({ ...rp, ids });
+			else mine.ids = [...new Set([...mine.ids, ...ids])];
+		}
+		for (const [id, t] of Object.entries(r.notes ?? {})) {
+			if (id in this.papers && !(id in this.notes)) this.notes[id] = t;
+		}
+		for (const pr of this.projects) pr.ids = pr.ids.filter((x) => x in this.papers);
+		this.persist();
 	}
 
 	has(id: string) {
@@ -46,6 +98,7 @@ class Library {
 		if (this.has(p.id)) this.remove(p.id);
 		else {
 			this.papers[p.id] = p;
+			this.removed = this.removed.filter((x) => x !== p.id);
 			this.persist();
 		}
 	}
@@ -53,6 +106,7 @@ class Library {
 	remove(id: string) {
 		delete this.papers[id];
 		delete this.notes[id];
+		if (!this.removed.includes(id)) this.removed.push(id);
 		for (const pr of this.projects) pr.ids = pr.ids.filter((x) => x !== id);
 		this.persist();
 	}
@@ -68,6 +122,7 @@ class Library {
 
 	deleteProject(id: string) {
 		this.projects = this.projects.filter((p) => p.id !== id);
+		if (!this.removedProjects.includes(id)) this.removedProjects.push(id);
 		this.persist();
 	}
 
@@ -81,7 +136,10 @@ class Library {
 	toggleInProject(projectId: string, p: Paper) {
 		const pr = this.projects.find((x) => x.id === projectId);
 		if (!pr) return;
-		if (!this.has(p.id)) this.papers[p.id] = p;
+		if (!this.has(p.id)) {
+			this.papers[p.id] = p;
+			this.removed = this.removed.filter((x) => x !== p.id);
+		}
 		pr.ids = pr.ids.includes(p.id) ? pr.ids.filter((x) => x !== p.id) : [...pr.ids, p.id];
 		this.persist();
 	}

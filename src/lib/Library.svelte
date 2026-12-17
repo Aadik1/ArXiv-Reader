@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { library } from './library.svelte.ts';
 	import ProjectPicker from './ProjectPicker.svelte';
+	import { drive } from './drive.svelte.ts';
 	import type { Paper } from './types.ts';
 
 	let { onread }: { onread: (p: Paper) => void } = $props();
@@ -30,6 +31,39 @@
 		URL.revokeObjectURL(url);
 	}
 
+	let backupMsg = $state('');
+
+	/** Save a backup file. On phones this opens the share sheet (Save to Files, iCloud Drive, OneDrive, AirDrop…). */
+	async function backup() {
+		const name = `daily-preprint-library-${new Date().toISOString().slice(0, 10)}.json`;
+		const file = new File([JSON.stringify(library.snapshot(), null, 2)], name, { type: 'application/json' });
+		try {
+			if (navigator.canShare?.({ files: [file] })) {
+				await navigator.share({ files: [file], title: 'Daily Preprint library' });
+			} else {
+				download(name, await file.text(), 'application/json');
+			}
+			backupMsg = 'Backup saved.';
+		} catch (e) {
+			if ((e as Error).name !== 'AbortError') backupMsg = 'Could not save the backup.';
+		}
+	}
+
+	async function restore(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const f = input.files?.[0];
+		if (!f) return;
+		try {
+			const data = JSON.parse(await f.text());
+			if (typeof data.papers !== 'object') throw new Error('not a library file');
+			library.restore(data);
+			backupMsg = `Restored. You now have ${library.ids.length} saved papers.`;
+		} catch {
+			backupMsg = "That file isn't a Daily Preprint backup.";
+		}
+		input.value = '';
+	}
+
 	async function copyBib() {
 		await navigator.clipboard.writeText(library.bibtex(list));
 		copied = true;
@@ -56,6 +90,29 @@
 				class="min-w-0 flex-1 rounded-sm border border-rule bg-white/60 px-3 py-2 focus:border-arxiv focus:outline-none" />
 			<button class="font-semibold text-arxiv">Add</button>
 		</form>
+		<div class="border-t border-rule pt-4 text-xs text-muted">
+			<p class="mb-2 font-semibold tracking-widest uppercase">Backup</p>
+			<div class="flex flex-wrap gap-x-4 gap-y-1">
+				<button onclick={backup} class="font-semibold text-arxiv hover:underline">Save backup file</button>
+				<label class="cursor-pointer font-semibold text-arxiv hover:underline">Restore<input type="file" accept="application/json,.json" onchange={restore} class="hidden" /></label>
+			</div>
+			<p class="mt-1">On iPhone, choose "Save to Files" to put it in iCloud Drive.</p>
+			{#if backupMsg}<p class="mt-1 text-ink">{backupMsg}</p>{/if}
+		</div>
+		{#if drive.enabled}
+			<div class="border-t border-rule pt-4 text-xs text-muted">
+				{#if drive.status === 'synced' || drive.status === 'saving'}
+					<p>{drive.status === 'saving' ? 'Saving to Google Drive…' : 'Synced with Google Drive'}{drive.lastSynced && drive.status === 'synced' ? ` · ${drive.lastSynced.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+					<button onclick={() => drive.disconnect()} class="mt-1 underline hover:text-ink">Disconnect</button>
+				{:else if drive.status === 'connecting'}
+					<p>Connecting to Google Drive…</p>
+				{:else}
+					<button onclick={() => drive.connect()} class="font-semibold tracking-wide text-arxiv uppercase hover:underline">Sync with Google Drive</button>
+					<p class="mt-1">Keeps your library on every device. Stored in a hidden app folder only this app can open.</p>
+					{#if drive.message}<p class="mt-1 text-arxiv">{drive.message}</p>{/if}
+				{/if}
+			</div>
+		{/if}
 	</aside>
 
 	<section>

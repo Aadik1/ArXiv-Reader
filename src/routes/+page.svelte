@@ -7,6 +7,7 @@
 	import Library from '#lib/Library.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
 	import { library } from '#lib/library.svelte.ts';
+	import { drive } from '#lib/drive.svelte.ts';
 
 	let cats = $state<string[]>(['cond-mat.mes-hall', 'quant-ph']);
 	let keywords = $state('electron-phonon, NEGF, quantum transport, -density functional');
@@ -61,8 +62,15 @@
 			keywords = s.keywords ?? keywords;
 		}
 		library.load();
+		drive.autoConnect();
+		navigator.storage?.persist?.(); // ask the browser not to evict saved papers
 		ready = true;
 		load();
+	});
+
+	$effect(() => {
+		library.rev; // re-run on every library change
+		drive.schedulePush();
 	});
 
 	$effect(() => {

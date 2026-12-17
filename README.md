@@ -10,3 +10,14 @@ npm run dev
 ```
 
 Papers are fetched by `/api/papers` (cached, one arXiv request per category set) and ranked in the browser with BM25.
+
+## Google Drive sync
+
+The library (saved papers, projects, notes) can sync to a hidden app folder in the user's Google Drive
+(`drive.appdata` scope, so the app cannot see any other file). It needs a public OAuth client ID:
+
+1. Google Cloud Console → create a project → APIs & Services → enable **Google Drive API**.
+2. OAuth consent screen: External, add the `.../auth/drive.appdata` scope and yourself as a test user.
+3. Credentials → Create OAuth client ID → **Web application**. Add the app's origins
+   (`http://localhost:5173` and the deployed `https://….workers.dev` address) under **Authorised JavaScript origins**.
+4. Paste the client ID into `src/lib/config.ts`.
