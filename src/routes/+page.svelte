@@ -3,6 +3,9 @@
 	import { rank, parseKeywords } from '#lib/bm25.ts';
 	import type { Paper } from '#lib/types.ts';
 	import Swipe from '#lib/Swipe.svelte';
+	import Library from '#lib/Library.svelte';
+	import ProjectPicker from '#lib/ProjectPicker.svelte';
+	import { library } from '#lib/library.svelte.ts';
 
 	let cats = $state('cond-mat.mes-hall, quant-ph');
 	let keywords = $state('electron-phonon, NEGF, quantum transport, -density functional');
@@ -11,7 +14,7 @@
 	let loading = $state(true);
 	let showAll = $state(false);
 	let swiping = $state(false);
-	let saved = $state<string[]>([]);
+	let view = $state<'feed' | 'library'>('feed');
 	let openId = $state<string | null>(null);
 	let ready = false;
 
@@ -23,7 +26,7 @@
 	const hasKeywords = $derived(parseKeywords(keywords).include.length > 0);
 	const shown = $derived(hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked);
 	const current = $derived(shown.findIndex((r) => r.paper.id === openId));
-	const open = $derived(current >= 0 ? shown[current].paper : null);
+	const open = $derived<Paper | null>(openId ? (current >= 0 ? shown[current].paper : (library.papers[openId] ?? null)) : null);
 	const hidden = $derived(ranked.length - shown.length);
 
 	let error = $state('');
@@ -54,14 +57,14 @@
 			const s = JSON.parse(raw);
 			cats = s.cats ?? cats;
 			keywords = s.keywords ?? keywords;
-			saved = s.saved ?? [];
 		}
+		library.load();
 		ready = true;
 		load();
 	});
 
 	$effect(() => {
-		const s = JSON.stringify({ cats, keywords, saved });
+		const s = JSON.stringify({ cats, keywords });
 		if (ready) localStorage.setItem('arxiv-reader:settings', s);
 	});
 
@@ -92,12 +95,19 @@
 			The Daily <span class="text-arxiv">Preprint</span>
 		</h1>
 		<p class="mt-2 text-xs tracking-widest text-muted uppercase">{today}</p>
-		<button onclick={() => (swiping = true)} disabled={loading || !shown.length}
+		<nav class="mt-4 flex justify-center gap-6 text-xs font-semibold tracking-widest uppercase">
+			<button onclick={() => (view = 'feed')} class={view === 'feed' ? 'text-arxiv' : 'text-muted hover:text-ink'}>Today</button>
+			<button onclick={() => (view = 'library')} class={view === 'library' ? 'text-arxiv' : 'text-muted hover:text-ink'}>Library · {library.ids.length}</button>
+		</nav>
+		{#if view === 'feed'}<button onclick={() => (swiping = true)} disabled={loading || !shown.length}
 			class="mt-4 rounded-full bg-arxiv px-5 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
-			Browse {shown.length} · {saved.length} saved
-		</button>
+			Browse {shown.length}
+		</button>{/if}
 	</header>
 
+	{#if view === 'library'}
+		<div class="mt-8"><Library onread={(p) => (openId = p.id)} /></div>
+	{:else}
 	<div class="mt-8 grid gap-10 md:grid-cols-[15rem_1fr]">
 		<aside class="space-y-6 text-sm md:sticky md:top-6 md:self-start">
 			<label class="block">
@@ -148,6 +158,7 @@
 							<div class="mt-3 flex gap-4 text-xs font-semibold tracking-wide uppercase">
 								<button onclick={() => (openId = r.paper.id)} class="text-arxiv hover:underline">Read</button>
 								<a href={r.paper.pdf} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">PDF</a>
+								<button onclick={() => library.toggle(r.paper)} class={library.has(r.paper.id) ? 'text-arxiv' : 'text-muted hover:text-ink'}>{library.has(r.paper.id) ? '★ Saved' : '☆ Save'}</button>
 								<a href={r.paper.url} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">Abstract</a>
 							</div>
 						</li>
@@ -156,6 +167,7 @@
 			{/if}
 		</main>
 	</div>
+	{/if}
 </div>
 
 {#if open}
@@ -166,8 +178,10 @@
 				<p class="truncate font-serif font-bold">{open.title}</p>
 				<p class="truncate text-xs text-muted">{open.authors.slice(0, 3).join(', ')} · arXiv:{open.id}</p>
 			</div>
+			<ProjectPicker paper={open} />
+			<button onclick={() => library.toggle(open)} class="px-1 text-lg leading-none {library.has(open.id) ? 'text-arxiv' : 'text-muted hover:text-ink'}" aria-label="Save">{library.has(open.id) ? '★' : '☆'}</button>
 			<button onclick={() => step(-1)} disabled={current <= 0} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Previous paper">↑</button>
-			<button onclick={() => step(1)} disabled={current >= shown.length - 1} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Next paper">↓</button>
+			<button onclick={() => step(1)} disabled={current < 0 || current >= shown.length - 1} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Next paper">↓</button>
 			<a href={open.pdf} target="_blank" rel="noreferrer" class="text-xs font-semibold tracking-wide text-arxiv uppercase hover:underline">Open ↗</a>
 		</div>
 		<iframe title={open.title} src={open.pdf} class="w-full flex-1 bg-white"></iframe>
@@ -176,8 +190,8 @@
 {/if}
 
 {#if swiping}
-	<Swipe papers={shown.map((r) => r.paper)} matched={Object.fromEntries(shown.map((r) => [r.paper.id, r.matched]))} {saved}
-		ontoggle={(p) => (saved = saved.includes(p.id) ? saved.filter((x) => x !== p.id) : [...saved, p.id])}
+	<Swipe papers={shown.map((r) => r.paper)} matched={Object.fromEntries(shown.map((r) => [r.paper.id, r.matched]))} saved={library.ids}
+		ontoggle={(p) => library.toggle(p)}
 		onread={(p) => (openId = p.id)}
 		onclose={() => (swiping = false)} />
 {/if}
