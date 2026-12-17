@@ -158,6 +158,7 @@
 							<div class="mt-3 flex gap-4 text-xs font-semibold tracking-wide uppercase">
 								<button onclick={() => (openId = r.paper.id)} class="text-arxiv hover:underline">Read</button>
 								<a href={r.paper.pdf} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">PDF</a>
+								<ProjectPicker paper={r.paper} align="left" />
 								<button onclick={() => library.toggle(r.paper)} class={library.has(r.paper.id) ? 'text-arxiv' : 'text-muted hover:text-ink'}>{library.has(r.paper.id) ? '★ Saved' : '☆ Save'}</button>
 								<a href={r.paper.url} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">Abstract</a>
 							</div>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Paper } from './types.ts';
+	import ProjectPicker from './ProjectPicker.svelte';
 
 	let { papers, matched, saved, ontoggle, onread, onclose }: {
 		papers: Paper[];
@@ -118,10 +119,11 @@
 		</div>
 	</div>
 
-	<div class="flex items-center justify-center gap-4 px-5 py-6 text-sm font-semibold tracking-wide uppercase">
+	<div class="flex items-center justify-center gap-3 px-3 py-6 text-sm font-semibold tracking-wide uppercase">
 		<button onclick={() => go(-1)} disabled={i === 0} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">← Prev</button>
 		<button onclick={() => card && ontoggle(card)}
 			class="rounded-full px-5 py-3 {isSaved ? 'bg-arxiv text-white' : 'border border-arxiv text-arxiv'}">{isSaved ? '★ Saved' : '☆ Save'}</button>
+		{#if card}<ProjectPicker paper={card} up align="right" />{/if}
 		<button onclick={() => go(1)} disabled={i >= papers.length - 1} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">Next →</button>
 	</div>
 	<p class="pb-4 text-center text-xs text-muted">Swipe to browse · tap to read · S to save</p>

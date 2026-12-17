@@ -2,7 +2,7 @@
 	import { library } from './library.svelte.ts';
 	import type { Paper } from './types.ts';
 
-	let { paper }: { paper: Paper } = $props();
+	let { paper, up = false, align = 'right' }: { paper: Paper; up?: boolean; align?: 'left' | 'right' } = $props();
 	let openMenu = $state(false);
 	let name = $state('');
 
@@ -20,7 +20,7 @@
 		＋ Project{count ? ` (${count})` : ''}
 	</button>
 	{#if openMenu}
-		<div class="absolute right-0 z-30 mt-2 w-60 rounded-sm border border-rule bg-paper p-3 text-sm shadow-xl">
+		<div class="absolute {align === 'right' ? 'right-0' : 'left-0'} z-30 {up ? 'bottom-full mb-2' : 'mt-2'} w-60 rounded-sm border border-rule bg-paper p-3 text-sm shadow-xl">
 			{#each library.projects as pr (pr.id)}
 				<label class="flex cursor-pointer items-center gap-2 py-1">
 					<input type="checkbox" class="accent-arxiv" checked={pr.ids.includes(paper.id)}
