@@ -9,6 +9,7 @@
 	let source = $state('');
 	let loading = $state(true);
 	let showAll = $state(false);
+	let openId = $state<string | null>(null);
 	let ready = false;
 
 	const today = new Date().toLocaleDateString('en-GB', {
@@ -18,6 +19,8 @@
 	const ranked = $derived(rank(papers, keywords));
 	const hasKeywords = $derived(parseKeywords(keywords).include.length > 0);
 	const shown = $derived(hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked);
+	const current = $derived(shown.findIndex((r) => r.paper.id === openId));
+	const open = $derived(current >= 0 ? shown[current].paper : null);
 	const hidden = $derived(ranked.length - shown.length);
 
 	let error = $state('');
@@ -58,9 +61,24 @@
 		if (ready) localStorage.setItem('arxiv-reader:settings', s);
 	});
 
+	function step(d: number) {
+		const n = current + d;
+		if (n >= 0 && n < shown.length) openId = shown[n].paper.id;
+	}
+
+	function onkey(e: KeyboardEvent) {
+		const t = e.target as HTMLElement;
+		if (['INPUT', 'TEXTAREA'].includes(t.tagName)) return;
+		if (e.key === 'Escape') openId = null;
+		else if (e.key === 'j') { if (open) step(1); else openId = shown[0]?.paper.id ?? null; }
+		else if (e.key === 'k') step(-1);
+	}
+
 	const fmt = (iso: string) =>
 		new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
+
+<svelte:window onkeydown={onkey} />
 
 <svelte:head><title>The Daily Preprint</title></svelte:head>
 
@@ -115,12 +133,13 @@
 								{/each}
 							</div>
 							<h2 class="mt-1 font-serif text-xl leading-snug font-bold sm:text-2xl">
-								<a href={r.paper.url} target="_blank" rel="noreferrer" class="hover:text-arxiv">{r.paper.title}</a>
+								<button onclick={() => (openId = r.paper.id)} class="text-left hover:text-arxiv">{r.paper.title}</button>
 							</h2>
 							<p class="mt-1 text-sm text-muted">{r.paper.authors.slice(0, 4).join(', ')}{r.paper.authors.length > 4 ? ' et al.' : ''}</p>
 							<p class="mt-2 line-clamp-3 font-serif text-[15px] leading-relaxed text-ink/90">{r.paper.abstract}</p>
 							<div class="mt-3 flex gap-4 text-xs font-semibold tracking-wide uppercase">
-								<a href={r.paper.pdf} target="_blank" rel="noreferrer" class="text-arxiv hover:underline">PDF</a>
+								<button onclick={() => (openId = r.paper.id)} class="text-arxiv hover:underline">Read</button>
+								<a href={r.paper.pdf} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">PDF</a>
 								<a href={r.paper.url} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">Abstract</a>
 							</div>
 						</li>
@@ -130,3 +149,20 @@
 		</main>
 	</div>
 </div>
+
+{#if open}
+	<section class="fixed inset-0 z-20 flex flex-col bg-paper md:left-auto md:w-[min(56rem,62vw)] md:border-l md:border-ink md:shadow-2xl" aria-label="Reader">
+		<div class="flex items-center gap-3 border-b border-rule px-4 py-3">
+			<button onclick={() => (openId = null)} class="text-xl leading-none text-muted hover:text-ink" aria-label="Close">×</button>
+			<div class="min-w-0 flex-1">
+				<p class="truncate font-serif font-bold">{open.title}</p>
+				<p class="truncate text-xs text-muted">{open.authors.slice(0, 3).join(', ')} · arXiv:{open.id}</p>
+			</div>
+			<button onclick={() => step(-1)} disabled={current <= 0} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Previous paper">↑</button>
+			<button onclick={() => step(1)} disabled={current >= shown.length - 1} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Next paper">↓</button>
+			<a href={open.pdf} target="_blank" rel="noreferrer" class="text-xs font-semibold tracking-wide text-arxiv uppercase hover:underline">Open ↗</a>
+		</div>
+		<iframe title={open.title} src={open.pdf} class="w-full flex-1 bg-white"></iframe>
+		<p class="border-t border-rule px-4 py-2 text-xs text-muted">If the PDF doesn't appear, your browser blocked embedding. Use "Open". Shortcuts: j next · k previous · Esc close</p>
+	</section>
+{/if}
