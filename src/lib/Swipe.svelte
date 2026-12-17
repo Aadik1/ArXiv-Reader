@@ -11,63 +11,70 @@
 	} = $props();
 
 	let i = $state(0);
-	let dx = $state(0);
-	let start = $state<number | null>(null);
+	let dx = $state(0); // live drag offset in px
+	let w = $state(400); // width of the stage
+	let dragging = $state(false);
+	let settling = $state(false); // animating after release
+	let startX = 0;
+	let lastX = 0;
+	let lastT = 0;
+	let vx = 0;
 	let moved = false;
+
 	const card = $derived(papers[i]);
-	const THRESH = 100;
+	const isSaved = $derived(!!card && saved.includes(card.id));
+	// Cards sit side by side in a strip: previous, current, next.
+	const slots = $derived([-1, 0, 1].map((k) => ({ k, p: papers[i + k] })));
 
 	function down(e: PointerEvent) {
-		if (busy) return;
-		start = e.clientX;
+		if (settling) return;
+		dragging = true;
 		moved = false;
+		startX = lastX = e.clientX;
+		lastT = e.timeStamp;
+		vx = 0;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
 	function move(e: PointerEvent) {
-		if (start === null) return;
-		dx = e.clientX - start;
-		if (Math.abs(dx) > 6) moved = true;
+		if (!dragging) return;
+		let d = e.clientX - startX;
+		const atStart = i === 0 && d > 0;
+		const atEnd = i === papers.length - 1 && d < 0;
+		if (atStart || atEnd) d *= 0.3; // rubber band at the ends
+		dx = d;
+		if (Math.abs(d) > 6) moved = true;
+		const dt = e.timeStamp - lastT;
+		if (dt > 0) vx = (e.clientX - lastX) / dt;
+		lastX = e.clientX;
+		lastT = e.timeStamp;
 	}
 	function up() {
-		if (start === null) return;
-		start = null;
-		if (dx < -THRESH) go(1);
-		else if (dx > THRESH) go(-1);
-		else if (!moved && card) onread(card);
-		dx = 0;
-	}
-	let anim = $state(false); // true while the card is flying off or settling in
-	let fade = $state(1);
-	let busy = false;
-
-	const frame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-
-	async function go(d: number) {
-		const n = i + d;
-		if (busy || n < 0 || n >= papers.length) {
-			dx = 0; // bounce back at either end
+		if (!dragging) return;
+		dragging = false;
+		if (!moved) {
+			dx = 0;
+			if (card) onread(card);
 			return;
 		}
-		busy = true;
-		// 1. fly off in the direction of travel
-		anim = true;
-		dx = -d * Math.min(window.innerWidth, 500);
-		fade = 0;
-		await new Promise((r) => setTimeout(r, 180));
-		// 2. swap content and park the new card on the opposite side, invisible, no transition
-		anim = false;
-		i = n;
-		dx = d * 60;
-		await frame();
-		// 3. glide into place
-		anim = true;
-		dx = 0;
-		fade = 1;
-		await new Promise((r) => setTimeout(r, 220));
-		anim = false;
-		busy = false;
+		const fast = Math.abs(vx) > 0.5;
+		if ((dx < -w * 0.2 || (fast && vx < 0)) && dx < 0) go(1);
+		else if ((dx > w * 0.2 || (fast && vx > 0)) && dx > 0) go(-1);
+		else go(0);
 	}
-	const isSaved = $derived(!!card && saved.includes(card.id));
+
+	function go(d: number) {
+		const n = i + d;
+		if (settling || n < 0 || n >= papers.length) d = 0;
+		settling = true;
+		dx = -d * w; // glide the strip to the target card
+		setTimeout(() => {
+			// the target card is now centred; re-centre the strip on it without any visible change
+			settling = false;
+			i = i + d;
+			dx = 0;
+		}, 260);
+	}
+
 	function key(e: KeyboardEvent) {
 		if (e.key === 'ArrowRight') go(1);
 		else if (e.key === 'ArrowLeft') go(-1);
@@ -84,24 +91,31 @@
 		<span class="text-xs tracking-widest text-muted uppercase">{i + 1} / {papers.length}</span>
 	</div>
 
-	<div class="relative flex flex-1 items-center justify-center overflow-hidden px-5">
-		{#if card}
-			<article
-				class="w-full max-w-md touch-pan-y rounded-sm border border-rule bg-white/70 p-6 shadow-lg select-none"
-				style:transform="translateX({dx}px) rotate({dx / 25}deg)"
-				style:opacity={fade}
-				style:transition={anim ? 'transform 0.2s ease-out, opacity 0.2s ease-out' : start === null && dx === 0 ? 'transform 0.2s ease-out' : 'none'}
-				onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
-			>
-				<p class="flex flex-wrap items-center gap-2 text-xs"><span class="font-semibold text-arxiv">{card.categories[0]}</span>
-					{#each matched[card.id] ?? [] as m}<span class="rounded-full bg-arxiv/10 px-2 py-0.5 text-arxiv">{m}</span>{:else}<span class="text-muted">no keyword match</span>{/each}</p>
-				<h2 class="mt-2 font-serif text-2xl leading-snug font-bold">{card.title}</h2>
-				<p class="mt-2 text-sm text-muted">{card.authors.slice(0, 3).join(', ')}{card.authors.length > 3 ? ' et al.' : ''}</p>
-				<p class="mt-4 line-clamp-[10] font-serif text-[15px] leading-relaxed">{card.abstract}</p>
-			</article>
-		{:else}
-			<p class="font-serif text-lg text-muted italic">No papers to show.</p>
-		{/if}
+	<div class="relative flex-1 overflow-hidden" bind:clientWidth={w}>
+		<div
+			role="presentation"
+			class="absolute inset-0 touch-pan-y select-none"
+			style:transform="translate3d({dx}px,0,0)"
+			style:transition={settling ? 'transform 260ms cubic-bezier(0.22, 0.8, 0.3, 1)' : 'none'}
+			style:will-change="transform"
+			onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
+		>
+			{#each slots as { k, p } (k)}
+				{#if p}
+					<div class="absolute inset-0 flex items-center justify-center px-5" style:transform="translate3d({k * w}px,0,0)">
+						<article class="max-h-full w-full max-w-md overflow-hidden rounded-sm border border-rule bg-white/80 p-6 shadow-lg">
+							<p class="flex flex-wrap items-center gap-2 text-xs">
+								<span class="font-semibold text-arxiv">{p.categories[0]}</span>
+								{#each matched[p.id] ?? [] as m}<span class="rounded-full bg-arxiv/10 px-2 py-0.5 text-arxiv">{m}</span>{:else}<span class="text-muted">no keyword match</span>{/each}
+							</p>
+							<h2 class="mt-2 font-serif text-2xl leading-snug font-bold">{p.title}</h2>
+							<p class="mt-2 text-sm text-muted">{p.authors.slice(0, 3).join(', ')}{p.authors.length > 3 ? ' et al.' : ''}</p>
+							<p class="mt-4 line-clamp-[10] font-serif text-[15px] leading-relaxed">{p.abstract}</p>
+						</article>
+					</div>
+				{/if}
+			{/each}
+		</div>
 	</div>
 
 	<div class="flex items-center justify-center gap-4 px-5 py-6 text-sm font-semibold tracking-wide uppercase">
@@ -110,5 +124,5 @@
 			class="rounded-full px-5 py-3 {isSaved ? 'bg-arxiv text-white' : 'border border-arxiv text-arxiv'}">{isSaved ? '★ Saved' : '☆ Save'}</button>
 		<button onclick={() => go(1)} disabled={i >= papers.length - 1} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">Next →</button>
 	</div>
-	<p class="pb-4 text-center text-xs text-muted">Swipe left for next, right for previous · tap to read · S to save</p>
+	<p class="pb-4 text-center text-xs text-muted">Swipe to browse · tap to read · S to save</p>
 </div>
