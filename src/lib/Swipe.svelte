@@ -2,16 +2,30 @@
 	import type { Paper } from './types.ts';
 	import ProjectPicker from './ProjectPicker.svelte';
 
-	let { papers, matched, saved, ontoggle, onread, onclose }: {
+	let { papers, matched, saved, startId, ontoggle, onread, ondismiss, onposition, onclose }: {
 		papers: Paper[];
 		matched: Record<string, string[]>;
 		saved: string[];
+		startId: string | null;
 		ontoggle: (p: Paper) => void;
 		onread: (p: Paper) => void;
+		ondismiss: (p: Paper) => void;
+		onposition: (id: string) => void;
 		onclose: () => void;
 	} = $props();
 
-	let i = $state(0);
+	// We follow the current paper by id, so the list changing underneath (a dismissal, a reload) doesn't move you.
+	// svelte-ignore state_referenced_locally
+	let curId = $state(startId);
+	let lastIndex = 0;
+	const i = $derived.by(() => {
+		const at = papers.findIndex((p) => p.id === curId);
+		return at >= 0 ? at : Math.min(lastIndex, Math.max(papers.length - 1, 0));
+	});
+	$effect(() => {
+		lastIndex = i;
+		if (papers[i]) onposition(papers[i].id);
+	});
 	let dx = $state(0); // live drag offset in px
 	let w = $state(400); // width of the stage
 	let dragging = $state(false);
@@ -71,7 +85,7 @@
 		setTimeout(() => {
 			// the target card is now centred; re-centre the strip on it without any visible change
 			settling = false;
-			i = i + d;
+			if (papers[i + d]) curId = papers[i + d].id;
 			dx = 0;
 		}, 260);
 	}
@@ -80,7 +94,7 @@
 		if (e.key === 'ArrowRight') go(1);
 		else if (e.key === 'ArrowLeft') go(-1);
 		else if (e.key === 's' && card) ontoggle(card);
-		else if (e.key === 'Escape') onclose();
+		else if (e.key === 'x' && card) ondismiss(card);
 	}
 </script>
 
@@ -104,7 +118,7 @@
 			{#each slots as { k, p } (k)}
 				{#if p}
 					<div class="absolute inset-0 flex items-center justify-center px-5" style:transform="translate3d({k * w}px,0,0)">
-						<article class="max-h-full w-full max-w-md overflow-hidden rounded-sm border border-rule bg-white/80 p-6 shadow-lg">
+						<article class="max-h-full w-full max-w-md overflow-hidden rounded-sm border border-rule bg-card/80 p-6 shadow-lg">
 							<p class="flex flex-wrap items-center gap-2 text-xs">
 								<span class="font-semibold text-arxiv">{p.categories[0]}</span>
 								{#each matched[p.id] ?? [] as m}<span class="rounded-full bg-arxiv/10 px-2 py-0.5 text-arxiv">{m}</span>{:else}<span class="text-muted">no keyword match</span>{/each}
@@ -123,6 +137,7 @@
 		<button onclick={() => go(-1)} disabled={i === 0} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">← Prev</button>
 		<button onclick={() => card && ontoggle(card)}
 			class="rounded-full px-5 py-3 {isSaved ? 'bg-arxiv text-white' : 'border border-arxiv text-arxiv'}">{isSaved ? '★ Saved' : '☆ Save'}</button>
+		{#if card}<button onclick={() => card && ondismiss(card)} class="rounded-full border border-rule px-4 py-3 text-muted hover:text-ink" aria-label="Dismiss this paper">✕</button>{/if}
 		{#if card}<ProjectPicker paper={card} up align="right" />{/if}
 		<button onclick={() => go(1)} disabled={i >= papers.length - 1} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">Next →</button>
 	</div>

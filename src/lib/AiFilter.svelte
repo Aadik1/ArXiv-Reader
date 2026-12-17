@@ -138,7 +138,7 @@
 	</div>
 
 	{#if showSettings}
-		<div class="space-y-2 rounded-sm border border-rule bg-white/50 p-3 text-xs">
+		<div class="space-y-2 rounded-sm border border-rule bg-card/50 p-3 text-xs">
 			{#if viaOpenRouter}
 				<p class="font-semibold text-ink">Logged in with OpenRouter ✓</p>
 			{:else}
@@ -147,7 +147,7 @@
 				{#if pending}
 					<p class="text-muted">On an installed iPhone app the login ends on a page showing a code. Copy it and paste it here:</p>
 					<div class="flex gap-2">
-						<input bind:value={loginCode} placeholder="Paste login code" class="min-w-0 flex-1 rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
+						<input bind:value={loginCode} placeholder="Paste login code" class="min-w-0 flex-1 rounded-sm border border-rule bg-card/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
 						<button onclick={pasteCode} disabled={!loginCode.trim()} class="font-semibold text-arxiv disabled:opacity-40">Use</button>
 					</div>
 				{/if}
@@ -158,19 +158,19 @@
 				<label class="flex items-center gap-1"><input type="radio" class="accent-arxiv" checked={settings.provider === 'openai'} onchange={() => setProvider('openai')} /> OpenAI-compatible</label>
 			</div>
 			<input type="password" placeholder="API key" bind:value={settings.key} onchange={save} autocomplete="off" autocapitalize="off" spellcheck="false" name="ai-api-key" data-1p-ignore data-lpignore="true"
-				class="w-full rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
+				class="w-full rounded-sm border border-rule bg-card/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
 			<input placeholder="Model" bind:value={settings.model} onchange={save}
-				class="w-full rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
+				class="w-full rounded-sm border border-rule bg-card/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
 			{#if settings.provider === 'openai'}
 				<input placeholder="Base URL" bind:value={settings.baseUrl} onchange={save}
-					class="w-full rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
+					class="w-full rounded-sm border border-rule bg-card/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
 			{/if}
 			<p class="text-muted">Your key stays in this browser and is sent only to the provider you chose. A local model (for example Ollama at <code>http://localhost:11434/v1</code>) needs no key.</p>
 		</div>
 	{/if}
 
 	<textarea bind:value={description} rows="3" placeholder="e.g. Quantum transport in nanoscale devices with electron-phonon scattering, skip pure DFT"
-		class="w-full rounded-sm border border-rule bg-white/60 px-3 py-2 text-sm focus:border-arxiv focus:outline-none"></textarea>
+		class="w-full rounded-sm border border-rule bg-card/60 px-3 py-2 text-sm focus:border-arxiv focus:outline-none"></textarea>
 	<button onclick={run} disabled={busy || !description.trim()}
 		class="w-full rounded-full bg-arxiv px-4 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
 		{busy ? 'Thinking…' : 'Create filter'}
@@ -179,11 +179,11 @@
 		No API key? Use Claude or ChatGPT in your browser
 	</button>
 	{#if showChat}
-		<div class="space-y-2 rounded-sm border border-rule bg-white/50 p-3 text-xs">
+		<div class="space-y-2 rounded-sm border border-rule bg-card/50 p-3 text-xs">
 			<p class="text-muted">1. Write your description above, then copy the prompt. 2. Paste it into any chat app (claude.ai, ChatGPT, Gemini). 3. Paste its reply here.</p>
 			<button onclick={copyPrompt} disabled={!description.trim()} class="font-semibold text-arxiv hover:underline disabled:opacity-40">{copied ? 'Copied ✓' : 'Copy prompt'}</button>
 			<textarea bind:value={pasted} rows="3" placeholder="Paste the reply here"
-				class="w-full rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none"></textarea>
+				class="w-full rounded-sm border border-rule bg-card/70 px-2 py-1.5 focus:border-arxiv focus:outline-none"></textarea>
 			<button onclick={applyPasted} disabled={!pasted.trim()} class="font-semibold text-arxiv hover:underline disabled:opacity-40">Apply reply</button>
 		</div>
 	{/if}

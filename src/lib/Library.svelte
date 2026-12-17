@@ -77,19 +77,19 @@
 	<aside class="space-y-4 text-sm md:sticky md:top-6 md:self-start">
 		<nav class="space-y-1">
 			<button onclick={() => (sel = 'all')}
-				class="flex w-full justify-between rounded-sm px-3 py-2 text-left {sel === 'all' ? 'bg-arxiv/10 font-semibold text-arxiv' : 'hover:bg-black/5'}">
+				class="flex w-full justify-between rounded-sm px-3 py-2 text-left {sel === 'all' ? 'bg-arxiv/10 font-semibold text-arxiv' : 'hover:bg-ink/5'}">
 				<span>All saved</span><span class="text-muted">{library.ids.length}</span>
 			</button>
 			{#each library.projects as pr (pr.id)}
 				<button onclick={() => (sel = pr.id)}
-					class="flex w-full justify-between rounded-sm px-3 py-2 text-left {sel === pr.id ? 'bg-arxiv/10 font-semibold text-arxiv' : 'hover:bg-black/5'}">
+					class="flex w-full justify-between rounded-sm px-3 py-2 text-left {sel === pr.id ? 'bg-arxiv/10 font-semibold text-arxiv' : 'hover:bg-ink/5'}">
 					<span class="truncate">{pr.name}</span><span class="text-muted">{pr.ids.length}</span>
 				</button>
 			{/each}
 		</nav>
 		<form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); addProject(); }}>
 			<input bind:value={newName} placeholder="New project"
-				class="min-w-0 flex-1 rounded-sm border border-rule bg-white/60 px-3 py-2 focus:border-arxiv focus:outline-none" />
+				class="min-w-0 flex-1 rounded-sm border border-rule bg-card/60 px-3 py-2 focus:border-arxiv focus:outline-none" />
 			<button class="font-semibold text-arxiv">Add</button>
 		</form>
 		<div class="border-t border-rule pt-4 text-xs text-muted">
@@ -148,7 +148,7 @@
 					<p class="mt-1 text-sm text-muted">{p.authors.slice(0, 4).join(', ')}{p.authors.length > 4 ? ' et al.' : ''} · arXiv:{p.id}</p>
 					<textarea rows="2" placeholder="Notes…" value={library.notes[p.id] ?? ''}
 						onchange={(e) => library.setNote(p.id, e.currentTarget.value)}
-						class="mt-2 w-full rounded-sm border border-transparent bg-white/50 px-3 py-2 text-sm hover:border-rule focus:border-arxiv focus:outline-none"></textarea>
+						class="mt-2 w-full rounded-sm border border-transparent bg-card/50 px-3 py-2 text-sm hover:border-rule focus:border-arxiv focus:outline-none"></textarea>
 					<button onclick={() => (project ? library.toggleInProject(project.id, p) : library.remove(p.id))}
 						class="mt-1 text-xs text-muted hover:text-arxiv">{project ? 'Remove from project' : 'Remove from saved'}</button>
 				</li>

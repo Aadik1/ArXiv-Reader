@@ -7,12 +7,46 @@
 	--color-muted: #6e6a64;
 	--color-rule: #ddd5c8;
 	--color-arxiv: #b31b1b;
+	--color-card: #ffffff;
 	--font-serif: 'Charter', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
 	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+html.dark {
+	color-scheme: dark;
+	--color-paper: #17150f;
+	--color-ink: #ece6da;
+	--color-muted: #a29b8e;
+	--color-rule: #38342c;
+	--color-arxiv: #e5635b;
+	--color-card: #221f18;
 }
 
 html {
 	background: var(--color-paper);
 	color: var(--color-ink);
 	font-family: var(--font-sans);
+	-webkit-text-size-adjust: 100%;
+	/* Stop the browser's edge-swipe back/forward and pull-to-refresh bounce from fighting the app's own gestures. */
+	overscroll-behavior: none;
+}
+
+body {
+	overscroll-behavior-x: none;
+	touch-action: pan-y pinch-zoom;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* Comfortable touch targets on phones */
+@media (pointer: coarse) {
+	button, [role='button'], summary, select {
+		min-height: 2.25rem;
+	}
+}
+
+.safe-bottom {
+	padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-top {
+	padding-top: env(safe-area-inset-top);
 }

@@ -43,7 +43,7 @@
 	{:else if phase === 'manual'}
 		<p class="mt-6 font-serif text-lg">One more step</p>
 		<p class="mt-2 text-sm text-muted">Copy this code, close this window, and paste it into the app under <b>AI settings → Paste login code</b>.</p>
-		<p class="mt-5 rounded-sm border border-rule bg-white/60 p-3 font-mono text-sm break-all select-all">{code}</p>
+		<p class="mt-5 rounded-sm border border-rule bg-card/60 p-3 font-mono text-sm break-all select-all">{code}</p>
 		<button onclick={copy} class="mt-4 rounded-full bg-arxiv px-6 py-2 text-xs font-semibold tracking-widest text-white uppercase">{copied ? 'Copied ✓' : 'Copy code'}</button>
 		{#if error}<p class="mt-4 text-xs text-muted">{error}</p>{/if}
 	{:else}

@@ -2,14 +2,24 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="text-scale" content="scale" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<meta name="theme-color" content="#b31b1b" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="icon" type="image/png" href="/favicon.png" />
 		<meta name="apple-mobile-web-app-title" content="Preprint" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<script>
+			// apply saved theme and text size before first paint (no flash)
+			try {
+				var p = JSON.parse(localStorage.getItem("arxiv-reader:prefs") || "{}");
+				var dark = p.theme === "dark" || ((!p.theme || p.theme === "auto") && matchMedia("(prefers-color-scheme: dark)").matches);
+				if (dark) document.documentElement.classList.add("dark");
+				document.documentElement.style.fontSize = ({ s: "14px", m: "16px", l: "18.5px" })[p.size || "m"];
+			} catch (e) {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

@@ -16,7 +16,7 @@
 
 <div class="relative">
 	<button onclick={() => (openMenu = !openMenu)}
-		class="text-xs font-semibold tracking-wide text-arxiv uppercase hover:underline">
+		class="text-xs font-semibold text-arxiv hover:underline">
 		＋ Project{count ? ` (${count})` : ''}
 	</button>
 	{#if openMenu}
@@ -32,7 +32,7 @@
 			{/each}
 			<form class="mt-2 flex gap-2 border-t border-rule pt-2" onsubmit={(e) => { e.preventDefault(); create(); }}>
 				<input bind:value={name} placeholder="New project"
-					class="min-w-0 flex-1 rounded-sm border border-rule bg-white/60 px-2 py-1 focus:border-arxiv focus:outline-none" />
+					class="min-w-0 flex-1 rounded-sm border border-rule bg-card/60 px-2 py-1 focus:border-arxiv focus:outline-none" />
 				<button class="font-semibold text-arxiv">Add</button>
 			</form>
 		</div>

@@ -1,14 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { rank, parseKeywords } from '#lib/bm25.ts';
+	import { rank, parseKeywords, tokenize } from '#lib/bm25.ts';
 	import type { Paper } from '#lib/types.ts';
 	import Swipe from '#lib/Swipe.svelte';
 	import AiFilter from '#lib/AiFilter.svelte';
 	import { ALL_CATEGORIES } from '#lib/categories.ts';
 	import CategoryPicker from '#lib/CategoryPicker.svelte';
 	import Library from '#lib/Library.svelte';
+	import PaperCard from '#lib/PaperCard.svelte';
+	import PrefsMenu from '#lib/PrefsMenu.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
 	import { library } from '#lib/library.svelte.ts';
+	import { prefs } from '#lib/prefs.svelte.ts';
+	import { seen } from '#lib/seen.svelte.ts';
 	import { drive } from '#lib/drive.svelte.ts';
 	import { onedrive } from '#lib/onedrive.svelte.ts';
 
@@ -17,33 +21,80 @@
 	let papers = $state<Paper[]>([]);
 	let source = $state('');
 	let loading = $state(true);
-	let showAll = $state(false);
-	let swiping = $state(false);
+	let error = $state('');
+	let showAll = $state(false); // include papers with no keyword match
+	let showDone = $state(false); // include papers you have read or dismissed
+	let day = $state('all');
+	let query = $state('');
+	let similarId = $state<string | null>(null);
 	let view = $state<'feed' | 'library'>('feed');
+	let filtersOpen = $state(false);
 	let openId = $state<string | null>(null);
+	let swiping = $state(false);
+	let browseId = $state<string | null>(null);
 	let ready = false;
 
-	const today = new Date().toLocaleDateString('en-GB', {
-		weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-	});
+	const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+	// ---- what to show -------------------------------------------------------------
 	const ranked = $derived(rank(papers, keywords));
 	const hasKeywords = $derived(parseKeywords(keywords).include.length > 0);
-	const shown = $derived(hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked);
-	const current = $derived(shown.findIndex((r) => r.paper.id === openId));
-	const open = $derived<Paper | null>(openId ? (current >= 0 ? shown[current].paper : (library.papers[openId] ?? null)) : null);
-	const hidden = $derived(ranked.length - shown.length);
+	const similarTo = $derived(similarId ? (papers.find((p) => p.id === similarId) ?? null) : null);
 
-	let error = $state('');
+	function similarList(p: Paper) {
+		const words = [...new Set(tokenize(p.title).filter((w) => w.length > 3))].slice(0, 8);
+		return rank(papers.filter((x) => x.id !== p.id), words.join(', ')).filter((r) => r.score > 0);
+	}
 
+	const q = $derived(query.trim().toLowerCase());
+	const base = $derived.by(() => {
+		if (similarTo) return similarList(similarTo);
+		if (q) return ranked; // a search looks through everything fetched, not only keyword matches
+		return hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked;
+	});
+	const searched = $derived(
+		q
+			? base.filter((r) => {
+					const hay = `${r.paper.title} ${r.paper.authors.join(' ')} ${r.paper.abstract}`.toLowerCase();
+					return q.split(/\s+/).every((t) => hay.includes(t));
+				})
+			: base
+	);
+	const dayKey = (iso: string) => iso.slice(0, 10);
+	const days = $derived.by(() => {
+		const m = new Map<string, number>();
+		for (const r of searched) m.set(dayKey(r.paper.published), (m.get(dayKey(r.paper.published)) ?? 0) + 1);
+		return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8);
+	});
+	const byDay = $derived(day === 'all' ? searched : searched.filter((r) => dayKey(r.paper.published) === day));
+	const shown = $derived(
+		showDone ? byDay : byDay.filter((r) => !seen.isDismissed(r.paper.id) && !seen.isRead(r.paper.id))
+	);
+	// Browse keeps papers you've read (so the card you are on doesn't vanish) but drops dismissed ones.
+	const browseList = $derived(byDay.filter((r) => !seen.isDismissed(r.paper.id)));
+	const doneCount = $derived(byDay.length - shown.length);
+	const newCount = $derived(shown.filter((r) => seen.isNew(r.paper.id, r.paper.published)).length);
+
+	const current = $derived(browseList.findIndex((r) => r.paper.id === openId));
+	const open = $derived<Paper | null>(
+		openId ? (papers.find((p) => p.id === openId) ?? library.papers[openId] ?? null) : null
+	);
+
+	const dayLabel = (d: string) => {
+		const date = new Date(d + 'T12:00:00Z');
+		const t = new Date().toISOString().slice(0, 10);
+		const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+		if (d === t) return 'Today';
+		if (d === y) return 'Yesterday';
+		return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+	};
+
+	// ---- loading ------------------------------------------------------------------
 	async function load() {
 		loading = true;
 		error = '';
 		try {
-			const q = cats.join(',');
-			const res = await fetch(`/api/papers?cats=${encodeURIComponent(q)}`, {
-				signal: AbortSignal.timeout(20000)
-			});
+			const res = await fetch(`/api/papers?cats=${encodeURIComponent(cats.join(','))}`, { signal: AbortSignal.timeout(20000) });
 			if (!res.ok) throw new Error(`Server error ${res.status}`);
 			const data = await res.json();
 			papers = data.papers;
@@ -57,164 +108,250 @@
 	}
 
 	onMount(() => {
+		prefs.load();
+		seen.load();
 		const raw = localStorage.getItem('arxiv-reader:settings');
 		if (raw) {
-			const s = JSON.parse(raw);
-			const loaded = (Array.isArray(s.cats) ? s.cats : String(s.cats ?? '').split(/[\s,]+/)) as string[];
-			const clean = [...new Set(loaded.map((c) => String(c).trim()).filter((c) => ALL_CATEGORIES.some((k) => k.id === c)))];
-			if (clean.length) cats = clean; // drops anything that isn't a real arXiv category (for example a half-typed one from an older version)
-			keywords = s.keywords ?? keywords;
+			try {
+				const s = JSON.parse(raw);
+				const loaded = (Array.isArray(s.cats) ? s.cats : String(s.cats ?? '').split(/[\s,]+/)) as string[];
+				const clean = [...new Set(loaded.map((c) => String(c).trim()).filter((c) => ALL_CATEGORIES.some((k) => k.id === c)))];
+				if (clean.length) cats = clean; // drops anything that isn't a real arXiv category
+				keywords = s.keywords ?? keywords;
+				browseId = s.browseId ?? null;
+			} catch {
+				/* ignore corrupt settings */
+			}
 		}
 		library.load();
 		drive.autoConnect();
 		onedrive.autoConnect();
-		navigator.storage?.persist?.(); // ask the browser not to evict saved papers
+		navigator.storage?.persist?.();
 		ready = true;
 		load();
+		const stamp = setInterval(() => seen.touch(), 5 * 60 * 1000);
+		return () => clearInterval(stamp);
 	});
 
 	$effect(() => {
-		library.rev; // re-run on every library change
+		library.rev;
 		drive.schedulePush();
 		onedrive.schedulePush();
 	});
 
 	$effect(() => {
-		const s = JSON.stringify({ cats, keywords });
+		const s = JSON.stringify({ cats, keywords, browseId });
 		if (ready) localStorage.setItem('arxiv-reader:settings', s);
 	});
 
+	// ---- overlays and the phone's Back gesture --------------------------------------
+	// Opening the reader or browse adds a history entry, so Back (or an edge swipe) closes it instead of leaving the app.
+	let depth = 0;
+	function pushOverlay() {
+		history.pushState({ overlay: true }, '');
+		depth++;
+	}
+	function closeTop() {
+		if (openId) openId = null;
+		else if (swiping) swiping = false;
+	}
+	function back() {
+		if (depth > 0) history.back();
+		else closeTop();
+	}
+	function onpopstate() {
+		if (depth > 0) {
+			depth--;
+			closeTop();
+		}
+	}
+	function openPaper(id: string) {
+		if (!openId) pushOverlay();
+		openId = id;
+		seen.markRead(id);
+	}
+	function startBrowse() {
+		swiping = true;
+		pushOverlay();
+	}
+
 	function step(d: number) {
 		const n = current + d;
-		if (n >= 0 && n < shown.length) openId = shown[n].paper.id;
+		if (n >= 0 && n < browseList.length) {
+			openId = browseList[n].paper.id;
+			seen.markRead(openId);
+		}
+	}
+
+	function setAuthor(name: string) {
+		similarId = null;
+		query = name;
+		day = 'all';
+		view = 'feed';
+		scrollTo({ top: 0, behavior: 'smooth' });
+	}
+	function setSimilar(id: string) {
+		query = '';
+		day = 'all';
+		similarId = id;
+		scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
 	function onkey(e: KeyboardEvent) {
 		const t = e.target as HTMLElement;
 		if (['INPUT', 'TEXTAREA'].includes(t.tagName)) return;
-		if (e.key === 'Escape') openId = null;
-		else if (e.key === 'j') { if (open) step(1); else openId = shown[0]?.paper.id ?? null; }
+		if (e.key === 'Escape') back();
+		else if (e.key === 'j') { if (open) step(1); else if (!swiping && browseList[0]) openPaper(browseList[0].paper.id); }
 		else if (e.key === 'k') step(-1);
 	}
-
-	const fmt = (iso: string) =>
-		new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} {onpopstate} />
 
 <svelte:head><title>The Daily Preprint</title></svelte:head>
 
-<div class="mx-auto max-w-5xl px-5 pb-24">
-	<header class="border-b-[3px] border-double border-ink pt-8 pb-4 text-center">
-		<h1 class="font-serif text-4xl font-bold tracking-tight sm:text-5xl">
+<div class="mx-auto max-w-5xl px-4 pb-36 sm:px-5 md:pb-24">
+	<header class="safe-top border-b-[3px] border-double border-ink pt-5 pb-3 text-center md:pt-8 md:pb-4">
+		<h1 class="font-serif text-3xl font-bold tracking-tight sm:text-5xl">
 			The Daily <span class="text-arxiv">Preprint</span>
 		</h1>
-		<p class="mt-2 text-xs tracking-widest text-muted uppercase">{today}</p>
-		<nav class="mt-4 flex justify-center gap-6 text-xs font-semibold tracking-widest uppercase">
+		<p class="mt-1 text-[11px] tracking-widest text-muted uppercase sm:text-xs">{today}</p>
+		<div class="mt-3 hidden items-center justify-center gap-6 text-xs font-semibold tracking-widest uppercase md:flex">
 			<button onclick={() => (view = 'feed')} class={view === 'feed' ? 'text-arxiv' : 'text-muted hover:text-ink'}>Today</button>
 			<button onclick={() => (view = 'library')} class={view === 'library' ? 'text-arxiv' : 'text-muted hover:text-ink'}>Library · {library.ids.length}</button>
-		</nav>
-		{#if view === 'feed'}<button onclick={() => (swiping = true)} disabled={loading || !shown.length}
-			class="mt-4 rounded-full bg-arxiv px-5 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
-			Browse {shown.length}
-		</button>{/if}
+			<PrefsMenu />
+		</div>
+		{#if view === 'feed'}
+			<button onclick={startBrowse} disabled={loading || !browseList.length}
+				class="mt-3 hidden rounded-full bg-arxiv px-5 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40 md:inline-block">
+				Browse {browseList.length}
+			</button>
+		{/if}
 	</header>
 
 	{#if view === 'library'}
-		<div class="mt-8"><Library onread={(p) => (openId = p.id)} /></div>
+		<div class="mt-6 md:mt-8"><Library onread={(p) => openPaper(p.id)} /></div>
 	{:else}
-	<div class="mt-8 grid gap-10 md:grid-cols-[15rem_1fr]">
-		<aside class="space-y-6 text-sm md:sticky md:top-6 md:self-start">
-			<AiFilter onapply={(f) => {
-				keywords = [...f.include, ...f.exclude.map((x) => `-${x}`)].join(', ');
-				if (f.categories.length) { cats = f.categories; load(); }
-			}} />
-			<div>
-				<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Categories</span>
-				<CategoryPicker bind:value={cats} onchange={load} />
-			</div>
-			<label class="block">
-				<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Keywords</span>
-				<textarea bind:value={keywords} rows="5"
-					class="w-full rounded-sm border border-rule bg-white/60 px-3 py-2 focus:border-arxiv focus:outline-none"></textarea>
-				<span class="mt-1 block text-xs text-muted">Comma separated. Prefix with <code>-</code> to exclude.</span>
-			</label>
-			<label class="flex items-center gap-2 text-xs">
-				<input type="checkbox" bind:checked={showAll} class="accent-arxiv" />
-				Show papers with no keyword match
-			</label>
-			{#if source === 'sample'}
-				<p class="border-l-2 border-arxiv pl-3 text-xs text-muted">Couldn't reach arXiv, so these are placeholder papers.</p>
-			{/if}
-		</aside>
+		<button onclick={() => (filtersOpen = !filtersOpen)} aria-expanded={filtersOpen}
+			class="mt-4 flex w-full items-center justify-between rounded-sm border border-rule px-4 py-3 text-xs font-semibold tracking-widest uppercase md:hidden">
+			<span>Filters · {cats.length} {cats.length === 1 ? 'category' : 'categories'}</span><span>{filtersOpen ? '▴' : '▾'}</span>
+		</button>
 
-		<main>
-			{#if loading}
-				<p class="font-serif text-muted italic">Fetching today's papers…</p>
-			{:else if error && papers.length === 0}
-				<p class="border-l-2 border-arxiv pl-3 text-sm">Couldn't load papers: {error}
-					<button onclick={load} class="ml-2 font-semibold text-arxiv underline">Retry</button></p>
-			{:else}
-				<p class="mb-2 text-xs tracking-widest text-muted uppercase">
-					{shown.length} of {papers.length} papers{hidden && !showAll ? ` · ${hidden} filtered out` : ''}
-				</p>
-				<ol class="divide-y divide-rule border-t border-rule">
-					{#each shown as r (r.paper.id)}
-						<li class="group py-6">
-							<div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-								<span class="font-semibold text-arxiv">{r.paper.categories[0]}</span>
-								<span>·</span><span>{fmt(r.paper.published)}</span>
-								{#each r.matched as m}
-									<span class="rounded-full bg-arxiv/10 px-2 py-0.5 text-arxiv">{m}</span>
-								{/each}
-							</div>
-							<h2 class="mt-1 font-serif text-xl leading-snug font-bold sm:text-2xl">
-								<button onclick={() => (openId = r.paper.id)} class="text-left hover:text-arxiv">{r.paper.title}</button>
-							</h2>
-							<p class="mt-1 text-sm text-muted">{r.paper.authors.slice(0, 4).join(', ')}{r.paper.authors.length > 4 ? ' et al.' : ''}</p>
-							<p class="mt-2 line-clamp-3 font-serif text-[15px] leading-relaxed text-ink/90">{r.paper.abstract}</p>
-							<div class="mt-3 flex gap-4 text-xs font-semibold tracking-wide uppercase">
-								<button onclick={() => (openId = r.paper.id)} class="text-arxiv hover:underline">Read</button>
-								<a href={r.paper.pdf} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">PDF</a>
-								<ProjectPicker paper={r.paper} align="left" />
-								<button onclick={() => library.toggle(r.paper)} class={library.has(r.paper.id) ? 'text-arxiv' : 'text-muted hover:text-ink'}>{library.has(r.paper.id) ? '★ Saved' : '☆ Save'}</button>
-								<a href={r.paper.url} target="_blank" rel="noreferrer" class="text-muted hover:text-ink">Abstract</a>
-							</div>
-						</li>
-					{/each}
-				</ol>
-			{/if}
-		</main>
-	</div>
+		<div class="mt-4 grid gap-8 md:mt-8 md:grid-cols-[15rem_1fr] md:gap-10">
+			<aside class="space-y-6 text-sm md:sticky md:top-6 md:block md:self-start {filtersOpen ? 'block' : 'hidden'}">
+				<AiFilter onapply={(f) => {
+					keywords = [...f.include, ...f.exclude.map((x) => `-${x}`)].join(', ');
+					if (f.categories.length) { cats = f.categories; load(); }
+					similarId = null;
+				}} />
+				<div>
+					<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Categories</span>
+					<CategoryPicker bind:value={cats} onchange={load} />
+				</div>
+				<label class="block">
+					<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Keywords</span>
+					<textarea bind:value={keywords} rows="5"
+						class="w-full rounded-sm border border-rule bg-card/60 px-3 py-2 text-base focus:border-arxiv focus:outline-none md:text-sm"></textarea>
+					<span class="mt-1 block text-xs text-muted">Comma separated. Prefix with <code>-</code> to exclude.</span>
+				</label>
+				<label class="flex items-center gap-2 py-1 text-xs">
+					<input type="checkbox" bind:checked={showAll} class="size-4 accent-arxiv" />
+					Show papers with no keyword match
+				</label>
+				{#if source === 'sample'}
+					<p class="border-l-2 border-arxiv pl-3 text-xs text-muted">Couldn't reach arXiv, so these are placeholder papers.</p>
+				{/if}
+			</aside>
+
+			<main class="min-w-0">
+				<input type="search" bind:value={query} placeholder="Search titles, authors, abstracts" enterkeyhint="search"
+					class="mb-3 w-full rounded-sm border border-rule bg-card/60 px-3 py-2.5 text-base focus:border-arxiv focus:outline-none md:text-sm" />
+
+				{#if similarTo}
+					<p class="mb-3 flex items-start justify-between gap-3 border-l-2 border-arxiv pl-3 text-sm">
+						<span>Similar to <i class="font-serif">{similarTo.title}</i></span>
+						<button onclick={() => (similarId = null)} class="shrink-0 font-semibold text-arxiv underline">Clear</button>
+					</p>
+				{/if}
+
+				{#if days.length > 1}
+					<div class="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+						{#each [['all', searched.length], ...days] as [d, n] (d)}
+							<button onclick={() => (day = String(d))}
+								class="shrink-0 rounded-full border px-3 py-1.5 text-xs {day === d ? 'border-arxiv bg-arxiv text-white' : 'border-rule text-muted hover:text-ink'}">
+								{d === 'all' ? 'All days' : dayLabel(String(d))} · {n}
+							</button>
+						{/each}
+					</div>
+				{/if}
+
+				{#if loading}
+					<p class="font-serif text-muted italic">Fetching today's papers…</p>
+				{:else if error && papers.length === 0}
+					<p class="border-l-2 border-arxiv pl-3 text-sm">Couldn't load papers: {error}
+						<button onclick={load} class="ml-2 font-semibold text-arxiv underline">Retry</button></p>
+				{:else}
+					<p class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tracking-widest text-muted uppercase">
+						<span>{shown.length} of {papers.length} papers{newCount ? ` · ${newCount} new` : ''}</span>
+						{#if doneCount > 0 || showDone}
+							<button onclick={() => (showDone = !showDone)} class="font-semibold text-arxiv normal-case tracking-normal underline">
+								{showDone ? 'Hide read and dismissed' : `${doneCount} read or dismissed hidden · show`}
+							</button>
+						{/if}
+					</p>
+					<ol class="divide-y divide-rule border-t border-rule">
+						{#each shown as r (r.paper.id)}
+							<PaperCard {r} onopen={openPaper} onauthor={setAuthor} onsimilar={setSimilar} />
+						{:else}
+							<li class="py-10 font-serif text-muted italic">
+								{q ? 'No papers match that search.' : 'Nothing new here. Try showing papers with no keyword match, or another day.'}
+							</li>
+						{/each}
+					</ol>
+				{/if}
+			</main>
+		</div>
 	{/if}
 	<footer class="mt-16 border-t border-rule pt-4 text-center text-xs text-muted">
 		Thank you to arXiv for use of its open access interoperability. Not affiliated with or endorsed by arXiv.
 	</footer>
 </div>
 
+<!-- Phone bottom bar -->
+<nav class="safe-bottom fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-paper/95 backdrop-blur md:hidden" aria-label="Main">
+	<div class="mx-auto grid max-w-md grid-cols-4 text-[11px] font-semibold tracking-widest uppercase">
+		<button onclick={() => { view = 'feed'; scrollTo({ top: 0 }); }} class="py-3.5 {view === 'feed' ? 'text-arxiv' : 'text-muted'}">Today</button>
+		<button onclick={() => { view = 'feed'; startBrowse(); }} disabled={loading || !browseList.length} class="py-3.5 text-arxiv disabled:opacity-40">Browse</button>
+		<button onclick={() => { view = 'library'; scrollTo({ top: 0 }); }} class="py-3.5 {view === 'library' ? 'text-arxiv' : 'text-muted'}">Library{library.ids.length ? ` ${library.ids.length}` : ''}</button>
+		<PrefsMenu up />
+	</div>
+</nav>
+
 {#if open}
-	<section class="fixed inset-0 z-20 flex flex-col bg-paper md:left-auto md:w-[min(56rem,62vw)] md:border-l md:border-ink md:shadow-2xl" aria-label="Reader">
-		<div class="flex items-center gap-3 border-b border-rule px-4 py-3">
-			<button onclick={() => (openId = null)} class="text-xl leading-none text-muted hover:text-ink" aria-label="Close">×</button>
+	<section class="safe-top safe-bottom fixed inset-0 z-20 flex flex-col bg-paper md:left-auto md:w-[min(56rem,62vw)] md:border-l md:border-ink md:shadow-2xl" aria-label="Reader">
+		<div class="flex items-center gap-1 border-b border-rule px-2 py-2 sm:gap-3 sm:px-4 sm:py-3">
+			<button onclick={back} class="px-3 py-1 text-2xl leading-none text-muted hover:text-ink" aria-label="Close">×</button>
 			<div class="min-w-0 flex-1">
-				<p class="truncate font-serif font-bold">{open.title}</p>
+				<p class="truncate font-serif text-sm font-bold sm:text-base">{open.title}</p>
 				<p class="truncate text-xs text-muted">{open.authors.slice(0, 3).join(', ')} · arXiv:{open.id}</p>
 			</div>
 			<ProjectPicker paper={open} />
-			<button onclick={() => library.toggle(open)} class="px-1 text-lg leading-none {library.has(open.id) ? 'text-arxiv' : 'text-muted hover:text-ink'}" aria-label="Save">{library.has(open.id) ? '★' : '☆'}</button>
+			<button onclick={() => library.toggle(open)} class="px-2 text-xl leading-none {library.has(open.id) ? 'text-arxiv' : 'text-muted hover:text-ink'}" aria-label="Save">{library.has(open.id) ? '★' : '☆'}</button>
 			<button onclick={() => step(-1)} disabled={current <= 0} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Previous paper">↑</button>
-			<button onclick={() => step(1)} disabled={current < 0 || current >= shown.length - 1} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Next paper">↓</button>
-			<a href={open.pdf} target="_blank" rel="noreferrer" class="text-xs font-semibold tracking-wide text-arxiv uppercase hover:underline">Open ↗</a>
+			<button onclick={() => step(1)} disabled={current < 0 || current >= browseList.length - 1} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Next paper">↓</button>
+			<a href={open.pdf} target="_blank" rel="noreferrer" class="px-2 text-xs font-semibold tracking-wide text-arxiv uppercase hover:underline">Open ↗</a>
 		</div>
 		<iframe title={open.title} src={open.pdf} class="w-full flex-1 bg-white"></iframe>
-		<p class="border-t border-rule px-4 py-2 text-xs text-muted">If the PDF doesn't appear, your browser blocked embedding. Use "Open". Shortcuts: j next · k previous · Esc close</p>
+		<p class="hidden border-t border-rule px-4 py-2 text-xs text-muted sm:block">If the PDF doesn't appear, your browser blocked embedding. Use "Open".</p>
 	</section>
 {/if}
 
 {#if swiping}
-	<Swipe papers={shown.map((r) => r.paper)} matched={Object.fromEntries(shown.map((r) => [r.paper.id, r.matched]))} saved={library.ids}
+	<Swipe papers={browseList.map((r) => r.paper)} matched={Object.fromEntries(browseList.map((r) => [r.paper.id, r.matched]))}
+		saved={library.ids} startId={browseId}
 		ontoggle={(p) => library.toggle(p)}
-		onread={(p) => (openId = p.id)}
-		onclose={() => (swiping = false)} />
+		onread={(p) => openPaper(p.id)}
+		ondismiss={(p) => seen.dismiss(p.id)}
+		onposition={(id) => (browseId = id)}
+		onclose={back} />
 {/if}

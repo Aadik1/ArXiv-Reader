@@ -44,7 +44,7 @@
 		{/each}
 	</div>
 	<button onclick={() => (openMenu = !openMenu)} aria-expanded={openMenu}
-		class="mt-2 flex w-full items-center justify-between rounded-sm border border-rule bg-white/60 px-3 py-2 text-left text-sm hover:border-arxiv">
+		class="mt-2 flex w-full items-center justify-between rounded-sm border border-rule bg-card/60 px-3 py-2 text-left text-sm hover:border-arxiv">
 		<span class="text-muted">{value.length ? 'Add or remove categories' : 'Choose categories'}</span>
 		<span class="text-xs text-muted">▾</span>
 	</button>
@@ -58,7 +58,7 @@
 				{#each groups as g (g.group)}
 					<p class="px-3 pt-3 pb-1 text-[11px] font-semibold tracking-widest text-muted uppercase">{g.group}</p>
 					{#each g.items as it (it.id)}
-						<label class="flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm hover:bg-black/5">
+						<label class="flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm hover:bg-ink/5">
 							<input type="checkbox" class="mt-1 accent-arxiv" checked={value.includes(it.id)} disabled={!value.includes(it.id) && value.length >= MAX} onchange={() => toggle(it.id)} />
 							<span><span class="font-semibold">{it.name}</span> <span class="text-xs text-muted">{it.id}</span></span>
 						</label>
