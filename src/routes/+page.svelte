@@ -3,6 +3,7 @@
 	import { rank, parseKeywords } from '#lib/bm25.ts';
 	import type { Paper } from '#lib/types.ts';
 	import Swipe from '#lib/Swipe.svelte';
+	import AiFilter from '#lib/AiFilter.svelte';
 	import CategoryPicker from '#lib/CategoryPicker.svelte';
 	import Library from '#lib/Library.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
@@ -123,6 +124,10 @@
 	{:else}
 	<div class="mt-8 grid gap-10 md:grid-cols-[15rem_1fr]">
 		<aside class="space-y-6 text-sm md:sticky md:top-6 md:self-start">
+			<AiFilter onapply={(f) => {
+				keywords = [...f.include, ...f.exclude.map((x) => `-${x}`)].join(', ');
+				if (f.categories.length) { cats = f.categories; load(); }
+			}} />
 			<div>
 				<span class="mb-1 block text-xs font-semibold tracking-widest text-muted uppercase">Categories</span>
 				<CategoryPicker bind:value={cats} onchange={load} />
