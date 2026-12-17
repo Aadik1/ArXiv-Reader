@@ -110,3 +110,16 @@ export function localFilter(description: string): GeneratedFilter {
 	}
 	return { include: [...include].slice(0, 15), exclude: [...new Set(exclude)].slice(0, 6), categories: [] };
 }
+
+/** Free built-in AI hosted with the app (Cloudflare Workers AI). Throws if unavailable so callers can fall back. */
+export async function builtinFilter(description: string): Promise<GeneratedFilter> {
+	const res = await fetch('/api/filter', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ description }),
+		signal: AbortSignal.timeout(25000)
+	});
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) throw new Error(data.error ?? `Built-in AI unavailable (${res.status})`);
+	return data as GeneratedFilter;
+}

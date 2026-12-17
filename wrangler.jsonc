@@ -1,5 +1,7 @@
 {
 	"name": "arxiv-reader",
 	"compatibility_date": "2026-12-01",
-	"compatibility_flags": ["nodejs_compat"]
+	"compatibility_flags": ["nodejs_compat"],
+	// Built-in free AI for the filter box (Cloudflare Workers AI free allowance)
+	"ai": { "binding": "AI" }
 }

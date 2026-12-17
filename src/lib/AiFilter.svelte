@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { exchangeCode, hasPendingLogin, startLogin } from './openrouter.ts';
-	import { DEFAULT_AI, buildPrompt, generateFilter, localFilter, parseFilter, type AiSettings } from './ai.ts';
+	import { DEFAULT_AI, buildPrompt, builtinFilter, generateFilter, localFilter, parseFilter, type AiSettings } from './ai.ts';
 
 	let { onapply }: { onapply: (f: { include: string[]; exclude: string[]; categories: string[] }) => void } = $props();
 
@@ -67,9 +67,18 @@
 		error = '';
 		done = '';
 		try {
-			const f = usesAi ? await generateFilter(description, settings) : localFilter(description);
+			let f, note = '';
+			if (usesAi) f = await generateFilter(description, settings);
+			else {
+				try {
+					f = await builtinFilter(description); // free, no account needed
+				} catch {
+					f = localFilter(description); // offline or over the free limit
+					note = 'Quick filter (AI unavailable right now). ';
+				}
+			}
 			onapply(f);
-			done = (usesAi ? '' : 'Quick filter (no AI). ') + summary(f);
+			done = note + summary(f);
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -141,7 +150,7 @@
 		class="w-full rounded-sm border border-rule bg-white/60 px-3 py-2 text-sm focus:border-arxiv focus:outline-none"></textarea>
 	<button onclick={run} disabled={busy || !description.trim()}
 		class="w-full rounded-full bg-arxiv px-4 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
-		{busy ? 'Thinking…' : usesAi ? 'Create filter' : 'Create quick filter'}
+		{busy ? 'Thinking…' : 'Create filter'}
 	</button>
 	<button onclick={() => (showChat = !showChat)} class="text-xs text-muted hover:text-arxiv" aria-expanded={showChat}>
 		No API key? Use Claude or ChatGPT in your browser

@@ -12,7 +12,7 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter({ platformProxy: { remoteBindings: false } }) // dev: never ask for a Cloudflare login
 		})
 	]
 });

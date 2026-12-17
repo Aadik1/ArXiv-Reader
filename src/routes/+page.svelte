@@ -186,6 +186,9 @@
 		</main>
 	</div>
 	{/if}
+	<footer class="mt-16 border-t border-rule pt-4 text-center text-xs text-muted">
+		Thank you to arXiv for use of its open access interoperability. Not affiliated with or endorsed by arXiv.
+	</footer>
 </div>
 
 {#if open}
