@@ -9,6 +9,7 @@
 	import Help from '#lib/Help.svelte';
 	import Library from '#lib/Library.svelte';
 	import Onboarding from '#lib/Onboarding.svelte';
+	import PdfReader from '#lib/PdfReader.svelte';
 	import PaperCard from '#lib/PaperCard.svelte';
 	import PrefsMenu from '#lib/PrefsMenu.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
@@ -376,8 +377,7 @@
 			<button onclick={() => step(1)} disabled={current < 0 || current >= browseList.length - 1} class="px-2 text-muted hover:text-ink disabled:opacity-30" aria-label="Next paper">↓</button>
 			<a href={open.pdf} target="_blank" rel="noreferrer" class="px-2 text-xs font-semibold tracking-wide text-arxiv uppercase hover:underline">Open ↗</a>
 		</div>
-		<iframe title={open.title} src={open.pdf} class="w-full flex-1 bg-white"></iframe>
-		<p class="hidden border-t border-rule px-4 py-2 text-xs text-muted sm:block">If the PDF doesn't appear, your browser blocked embedding. Use "Open".</p>
+		{#key open.id}<PdfReader id={open.id} />{/key}
 	</section>
 {/if}
 

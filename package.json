@@ -29,6 +29,7 @@
 		"wrangler": "^4.175.0"
 	},
 	"dependencies": {
-		"@azure/msal-browser": "^5.31.2"
+		"@azure/msal-browser": "^5.31.2",
+		"pdfjs-dist": "^6.5.438"
 	}
 }
