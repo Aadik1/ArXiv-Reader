@@ -6,7 +6,9 @@
 	import AiFilter from '#lib/AiFilter.svelte';
 	import { ALL_CATEGORIES } from '#lib/categories.ts';
 	import CategoryPicker from '#lib/CategoryPicker.svelte';
+	import Help from '#lib/Help.svelte';
 	import Library from '#lib/Library.svelte';
+	import Onboarding from '#lib/Onboarding.svelte';
 	import PaperCard from '#lib/PaperCard.svelte';
 	import PrefsMenu from '#lib/PrefsMenu.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
@@ -32,6 +34,9 @@
 	let openId = $state<string | null>(null);
 	let swiping = $state(false);
 	let browseId = $state<string | null>(null);
+	let helpOpen = $state(false);
+	let cursorId = $state<string | null>(null);
+	let searchEl: HTMLInputElement | undefined = $state();
 	let ready = false;
 
 	const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -152,7 +157,8 @@
 		depth++;
 	}
 	function closeTop() {
-		if (openId) openId = null;
+		if (helpOpen) helpOpen = false;
+		else if (openId) openId = null;
 		else if (swiping) swiping = false;
 	}
 	function back() {
@@ -169,6 +175,10 @@
 		if (!openId) pushOverlay();
 		openId = id;
 		seen.markRead(id);
+	}
+	function openHelp() {
+		helpOpen = true;
+		pushOverlay();
 	}
 	function startBrowse() {
 		swiping = true;
@@ -197,12 +207,37 @@
 		scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
+	const cursorIndex = $derived(shown.findIndex((r) => r.paper.id === cursorId));
+	function moveCursor(d: number) {
+		if (!shown.length) return;
+		const n = Math.min(Math.max((cursorIndex < 0 ? (d > 0 ? -1 : shown.length) : cursorIndex) + d, 0), shown.length - 1);
+		cursorId = shown[n].paper.id;
+		document.getElementById('p-' + cursorId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+	}
+	const focusedPaper = $derived(open ?? (shown[cursorIndex]?.paper ?? null));
+
 	function onkey(e: KeyboardEvent) {
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const t = e.target as HTMLElement;
-		if (['INPUT', 'TEXTAREA'].includes(t.tagName)) return;
-		if (e.key === 'Escape') back();
-		else if (e.key === 'j') { if (open) step(1); else if (!swiping && browseList[0]) openPaper(browseList[0].paper.id); }
-		else if (e.key === 'k') step(-1);
+		if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable) {
+			if (e.key === 'Escape') (t as HTMLElement).blur();
+			return;
+		}
+		if (!prefs.onboarded) return;
+		const k = e.key;
+		if (k === 'Escape') back();
+		else if (k === '?') { if (helpOpen) back(); else openHelp(); }
+		else if (helpOpen) return;
+		else if (swiping && !open) return; // the browse cards handle their own keys
+		else if (k === 'j') { if (open) step(1); else moveCursor(1); }
+		else if (k === 'k') { if (open) step(-1); else moveCursor(-1); }
+		else if ((k === 'Enter' || k === 'o') && !open && focusedPaper) openPaper(focusedPaper.id);
+		else if (k === 's' && focusedPaper) library.toggle(focusedPaper);
+		else if (k === 'x' && !open && focusedPaper) seen.dismiss(focusedPaper.id);
+		else if (k === 'b' && !open && view === 'feed' && browseList.length) startBrowse();
+		else if (k === 't' && !open) view = 'feed';
+		else if (k === 'l' && !open) view = 'library';
+		else if (k === '/' && view === 'feed') { e.preventDefault(); searchEl?.focus(); }
 	}
 </script>
 
@@ -219,7 +254,7 @@
 		<div class="mt-3 hidden items-center justify-center gap-6 text-xs font-semibold tracking-widest uppercase md:flex">
 			<button onclick={() => (view = 'feed')} class={view === 'feed' ? 'text-arxiv' : 'text-muted hover:text-ink'}>Today</button>
 			<button onclick={() => (view = 'library')} class={view === 'library' ? 'text-arxiv' : 'text-muted hover:text-ink'}>Library · {library.ids.length}</button>
-			<PrefsMenu />
+			<PrefsMenu onhelp={openHelp} />
 		</div>
 		{#if view === 'feed'}
 			<button onclick={startBrowse} disabled={loading || !browseList.length}
@@ -264,7 +299,7 @@
 			</aside>
 
 			<main class="min-w-0">
-				<input type="search" bind:value={query} placeholder="Search titles, authors, abstracts" enterkeyhint="search"
+				<input type="search" bind:this={searchEl} bind:value={query} placeholder="Search titles, authors, abstracts" enterkeyhint="search"
 					class="mb-3 w-full rounded-sm border border-rule bg-card/60 px-3 py-2.5 text-base focus:border-arxiv focus:outline-none md:text-sm" />
 
 				{#if similarTo}
@@ -301,7 +336,7 @@
 					</p>
 					<ol class="divide-y divide-rule border-t border-rule">
 						{#each shown as r (r.paper.id)}
-							<PaperCard {r} onopen={openPaper} onauthor={setAuthor} onsimilar={setSimilar} />
+							<PaperCard {r} active={r.paper.id === cursorId} onopen={openPaper} onauthor={setAuthor} onsimilar={setSimilar} />
 						{:else}
 							<li class="py-10 font-serif text-muted italic">
 								{q ? 'No papers match that search.' : 'Nothing new here. Try showing papers with no keyword match, or another day.'}
@@ -323,7 +358,7 @@
 		<button onclick={() => { view = 'feed'; scrollTo({ top: 0 }); }} class="py-3.5 {view === 'feed' ? 'text-arxiv' : 'text-muted'}">Today</button>
 		<button onclick={() => { view = 'feed'; startBrowse(); }} disabled={loading || !browseList.length} class="py-3.5 text-arxiv disabled:opacity-40">Browse</button>
 		<button onclick={() => { view = 'library'; scrollTo({ top: 0 }); }} class="py-3.5 {view === 'library' ? 'text-arxiv' : 'text-muted'}">Library{library.ids.length ? ` ${library.ids.length}` : ''}</button>
-		<PrefsMenu up />
+		<PrefsMenu up onhelp={openHelp} />
 	</div>
 </nav>
 
@@ -354,4 +389,14 @@
 		ondismiss={(p) => seen.dismiss(p.id)}
 		onposition={(id) => (browseId = id)}
 		onclose={back} />
+{/if}
+
+{#if helpOpen}
+	<Help onclose={back} />
+{/if}
+
+{#if !prefs.onboarded}
+	<Onboarding bind:cats
+		onapply={(f) => { keywords = [...f.include, ...f.exclude.map((x) => `-${x}`)].join(', '); if (f.categories.length) cats = f.categories; }}
+		ondone={() => { prefs.set({ onboarded: true }); load(); }} />
 {/if}

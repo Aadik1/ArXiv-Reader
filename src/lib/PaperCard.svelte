@@ -4,8 +4,9 @@
 	import { seen } from './seen.svelte.ts';
 	import type { Ranked } from './bm25.ts';
 
-	let { r, onopen, onauthor, onsimilar }: {
+	let { r, active = false, onopen, onauthor, onsimilar }: {
 		r: Ranked;
+		active?: boolean;
 		onopen: (id: string) => void;
 		onauthor: (name: string) => void;
 		onsimilar: (id: string) => void;
@@ -17,7 +18,7 @@
 		new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
 
-<li class="py-5 sm:py-6 {seen.isRead(p.id) ? 'opacity-60' : ''}">
+<li id="p-{p.id}" class="py-5 sm:py-6 {seen.isRead(p.id) ? 'opacity-60' : ''} {active ? '-ml-3 border-l-2 border-arxiv pl-[0.625rem]' : ''}">
 	<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
 		{#if isNew}<span class="rounded-sm bg-arxiv px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">New</span>{/if}
 		<span class="font-semibold text-arxiv">{p.categories[0]}</span>

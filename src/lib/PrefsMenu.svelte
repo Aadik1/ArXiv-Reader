@@ -2,7 +2,7 @@
 	import { prefs } from './prefs.svelte.ts';
 	import { seen } from './seen.svelte.ts';
 
-	let { up = false }: { up?: boolean } = $props();
+	let { up = false, onhelp }: { up?: boolean; onhelp?: () => void } = $props();
 	let openMenu = $state(false);
 	let root: HTMLDivElement;
 
@@ -30,8 +30,9 @@
 						class="flex-1 py-2 font-serif {prefs.size === v ? 'bg-arxiv text-white' : 'hover:bg-ink/5'}" style:font-size={['12px', '16px', '21px'][i]}>{label}</button>
 				{/each}
 			</div>
+			{#if onhelp}<button onclick={() => { openMenu = false; onhelp(); }} class="mt-3 block text-xs text-muted underline hover:text-ink">Help and shortcuts</button>{/if}
 			<button onclick={() => { if (confirm('Show all papers you have read or dismissed again?')) seen.restoreAll(); }}
-				class="mt-3 text-xs text-muted underline hover:text-ink">Reset read and dismissed</button>
+				class="mt-2 block text-xs text-muted underline hover:text-ink">Reset read and dismissed</button>
 		</div>
 	{/if}
 </div>
