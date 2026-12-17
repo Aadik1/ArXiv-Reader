@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Paper } from './types.ts';
 
-	let { papers, onsave, onskip, onread, onclose }: {
+	let { papers, saved, ontoggle, onread, onclose }: {
 		papers: Paper[];
-		onsave: (p: Paper) => void;
-		onskip: (p: Paper) => void;
+		saved: string[];
+		ontoggle: (p: Paper) => void;
 		onread: (p: Paper) => void;
 		onclose: () => void;
 	} = $props();
@@ -29,20 +29,21 @@
 	function up() {
 		if (start === null) return;
 		start = null;
-		if (dx > THRESH) decide(true);
-		else if (dx < -THRESH) decide(false);
+		if (dx < -THRESH) go(1);
+		else if (dx > THRESH) go(-1);
 		else if (!moved && card) onread(card);
 		dx = 0;
 	}
-	function decide(save: boolean) {
-		if (!card) return;
-		(save ? onsave : onskip)(card);
-		i++;
+	function go(d: number) {
+		const n = i + d;
+		if (n >= 0 && n < papers.length) i = n;
 		dx = 0;
 	}
+	const isSaved = $derived(!!card && saved.includes(card.id));
 	function key(e: KeyboardEvent) {
-		if (e.key === 'ArrowRight') decide(true);
-		else if (e.key === 'ArrowLeft') decide(false);
+		if (e.key === 'ArrowRight') go(1);
+		else if (e.key === 'ArrowLeft') go(-1);
+		else if (e.key === 's' && card) ontoggle(card);
 		else if (e.key === 'Escape') onclose();
 	}
 </script>
@@ -52,7 +53,7 @@
 <div class="fixed inset-0 z-10 flex flex-col bg-paper">
 	<div class="flex items-center justify-between px-5 py-4">
 		<button onclick={onclose} class="text-sm text-muted hover:text-ink">← Back to list</button>
-		<span class="text-xs tracking-widest text-muted uppercase">{Math.min(i + 1, papers.length)} / {papers.length}</span>
+		<span class="text-xs tracking-widest text-muted uppercase">{i + 1} / {papers.length}</span>
 	</div>
 
 	<div class="relative flex flex-1 items-center justify-center overflow-hidden px-5">
@@ -67,17 +68,17 @@
 				<h2 class="mt-2 font-serif text-2xl leading-snug font-bold">{card.title}</h2>
 				<p class="mt-2 text-sm text-muted">{card.authors.slice(0, 3).join(', ')}{card.authors.length > 3 ? ' et al.' : ''}</p>
 				<p class="mt-4 line-clamp-[10] font-serif text-[15px] leading-relaxed">{card.abstract}</p>
-				{#if dx > 40}<span class="absolute top-6 right-8 rotate-6 border-2 border-arxiv px-2 font-bold text-arxiv uppercase">Save</span>{/if}
-				{#if dx < -40}<span class="absolute top-6 left-8 -rotate-6 border-2 border-muted px-2 font-bold text-muted uppercase">Skip</span>{/if}
 			</article>
 		{:else}
-			<p class="font-serif text-lg text-muted italic">You're all caught up.</p>
+			<p class="font-serif text-lg text-muted italic">No papers to show.</p>
 		{/if}
 	</div>
 
-	<div class="flex items-center justify-center gap-6 px-5 py-6 text-sm font-semibold tracking-wide uppercase">
-		<button onclick={() => decide(false)} class="rounded-full border border-rule px-6 py-3 text-muted hover:text-ink">← Skip</button>
-		<button onclick={() => decide(true)} class="rounded-full bg-arxiv px-6 py-3 text-white">Save →</button>
+	<div class="flex items-center justify-center gap-4 px-5 py-6 text-sm font-semibold tracking-wide uppercase">
+		<button onclick={() => go(-1)} disabled={i === 0} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">← Prev</button>
+		<button onclick={() => card && ontoggle(card)}
+			class="rounded-full px-5 py-3 {isSaved ? 'bg-arxiv text-white' : 'border border-arxiv text-arxiv'}">{isSaved ? '★ Saved' : '☆ Save'}</button>
+		<button onclick={() => go(1)} disabled={i >= papers.length - 1} class="rounded-full border border-rule px-5 py-3 text-muted hover:text-ink disabled:opacity-30">Next →</button>
 	</div>
-	<p class="pb-4 text-center text-xs text-muted">Swipe right to save, left to skip, tap to read</p>
+	<p class="pb-4 text-center text-xs text-muted">Swipe left for next, right for previous · tap to read · S to save</p>
 </div>

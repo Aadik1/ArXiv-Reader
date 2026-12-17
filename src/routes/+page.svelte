@@ -12,7 +12,6 @@
 	let showAll = $state(false);
 	let swiping = $state(false);
 	let saved = $state<string[]>([]);
-	let skipped = $state<string[]>([]);
 	let openId = $state<string | null>(null);
 	let ready = false;
 
@@ -25,7 +24,6 @@
 	const shown = $derived(hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked);
 	const current = $derived(shown.findIndex((r) => r.paper.id === openId));
 	const open = $derived(current >= 0 ? shown[current].paper : null);
-	const queue = $derived(shown.map((r) => r.paper).filter((p) => !saved.includes(p.id) && !skipped.includes(p.id)));
 	const hidden = $derived(ranked.length - shown.length);
 
 	let error = $state('');
@@ -57,14 +55,13 @@
 			cats = s.cats ?? cats;
 			keywords = s.keywords ?? keywords;
 			saved = s.saved ?? [];
-			skipped = s.skipped ?? [];
 		}
 		ready = true;
 		load();
 	});
 
 	$effect(() => {
-		const s = JSON.stringify({ cats, keywords, saved, skipped });
+		const s = JSON.stringify({ cats, keywords, saved });
 		if (ready) localStorage.setItem('arxiv-reader:settings', s);
 	});
 
@@ -95,9 +92,9 @@
 			The Daily <span class="text-arxiv">Preprint</span>
 		</h1>
 		<p class="mt-2 text-xs tracking-widest text-muted uppercase">{today}</p>
-		<button onclick={() => (swiping = true)} disabled={loading || !queue.length}
+		<button onclick={() => (swiping = true)} disabled={loading || !shown.length}
 			class="mt-4 rounded-full bg-arxiv px-5 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
-			Swipe through {queue.length} · {saved.length} saved
+			Browse {shown.length} · {saved.length} saved
 		</button>
 	</header>
 
@@ -179,9 +176,8 @@
 {/if}
 
 {#if swiping}
-	<Swipe papers={queue}
-		onsave={(p) => (saved = [...saved, p.id])}
-		onskip={(p) => (skipped = [...skipped, p.id])}
+	<Swipe papers={shown.map((r) => r.paper)} {saved}
+		ontoggle={(p) => (saved = saved.includes(p.id) ? saved.filter((x) => x !== p.id) : [...saved, p.id])}
 		onread={(p) => (openId = p.id)}
 		onclose={() => (swiping = false)} />
 {/if}
