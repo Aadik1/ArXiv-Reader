@@ -8,6 +8,7 @@
 	let papers = $state<Paper[]>([]);
 	let source = $state('');
 	let loading = $state(true);
+	let showAll = $state(false);
 	let ready = false;
 
 	const today = new Date().toLocaleDateString('en-GB', {
@@ -20,7 +21,6 @@
 	const hidden = $derived(ranked.length - shown.length);
 
 	let error = $state('');
-	let showAll = $state(false);
 
 	async function load() {
 		loading = true;
