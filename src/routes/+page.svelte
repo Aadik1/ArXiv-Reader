@@ -16,10 +16,11 @@
 
 	const ranked = $derived(rank(papers, keywords));
 	const hasKeywords = $derived(parseKeywords(keywords).include.length > 0);
-	const shown = $derived(hasKeywords ? ranked.filter((r) => r.score > 0) : ranked);
+	const shown = $derived(hasKeywords && !showAll ? ranked.filter((r) => r.score > 0) : ranked);
 	const hidden = $derived(ranked.length - shown.length);
 
 	let error = $state('');
+	let showAll = $state(false);
 
 	async function load() {
 		loading = true;
@@ -84,6 +85,10 @@
 					class="w-full rounded-sm border border-rule bg-white/60 px-3 py-2 focus:border-arxiv focus:outline-none"></textarea>
 				<span class="mt-1 block text-xs text-muted">Comma separated. Prefix with <code>-</code> to exclude.</span>
 			</label>
+			<label class="flex items-center gap-2 text-xs">
+				<input type="checkbox" bind:checked={showAll} class="accent-arxiv" />
+				Show papers with no keyword match
+			</label>
 			{#if source === 'sample'}
 				<p class="border-l-2 border-arxiv pl-3 text-xs text-muted">Couldn't reach arXiv, so these are placeholder papers.</p>
 			{/if}
@@ -97,7 +102,7 @@
 					<button onclick={load} class="ml-2 font-semibold text-arxiv underline">Retry</button></p>
 			{:else}
 				<p class="mb-2 text-xs tracking-widest text-muted uppercase">
-					{shown.length} papers{hidden ? ` · ${hidden} filtered out` : ''}
+					{shown.length} of {papers.length} papers{hidden && !showAll ? ` · ${hidden} filtered out` : ''}
 				</p>
 				<ol class="divide-y divide-rule border-t border-rule">
 					{#each shown as r (r.paper.id)}
