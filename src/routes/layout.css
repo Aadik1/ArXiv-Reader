@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+
+@theme {
+	--color-paper: #fbf7f0;
+	--color-ink: #1f1d1b;
+	--color-muted: #6e6a64;
+	--color-rule: #ddd5c8;
+	--color-arxiv: #b31b1b;
+	--font-serif: 'Charter', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+html {
+	background: var(--color-paper);
+	color: var(--color-ink);
+	font-family: var(--font-sans);
+}
