@@ -47,6 +47,15 @@ export function parseFilter(text: string): GeneratedFilter {
 	};
 }
 
+export class AiError extends Error {
+	constructor(
+		public status: number,
+		message: string
+	) {
+		super(message);
+	}
+}
+
 export async function generateFilter(description: string, s: AiSettings): Promise<GeneratedFilter> {
 	if (!s.key && s.provider === 'anthropic') throw new Error('Add your API key in the AI settings first.');
 	let res: Response;
@@ -77,7 +86,7 @@ export async function generateFilter(description: string, s: AiSettings): Promis
 	}
 	if (!res.ok) {
 		const body = await res.text().catch(() => '');
-		throw new Error(`AI request failed (${res.status}). ${body.slice(0, 160)}`);
+		throw new AiError(res.status, `AI request failed (${res.status}). ${body.slice(0, 160)}`);
 	}
 	const data = await res.json();
 	const text: string =

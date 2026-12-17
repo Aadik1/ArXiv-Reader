@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { exchangeCode, hasPendingLogin, startLogin } from './openrouter.ts';
-	import { DEFAULT_AI, buildPrompt, builtinFilter, generateFilter, localFilter, parseFilter, type AiSettings } from './ai.ts';
+	import type { GeneratedFilter } from './ai.ts';
+	import { AiError, DEFAULT_AI, buildPrompt, builtinFilter, generateFilter, localFilter, parseFilter, type AiSettings } from './ai.ts';
 
 	let { onapply }: { onapply: (f: { include: string[]; exclude: string[]; categories: string[] }) => void } = $props();
 
@@ -15,6 +16,14 @@
 	let showChat = $state(false);
 	let pasted = $state('');
 	let copied = $state(false);
+	let badKey = $state('');
+
+	function clearKey() {
+		settings.key = '';
+		save();
+		badKey = '';
+		showSettings = false;
+	}
 
 	onMount(() => {
 		refreshPending();
@@ -66,10 +75,23 @@
 		busy = true;
 		error = '';
 		done = '';
+		badKey = '';
 		try {
-			let f, note = '';
-			if (usesAi) f = await generateFilter(description, settings);
-			else {
+			let f: GeneratedFilter | undefined;
+			let note = '';
+			let useBuiltin = !usesAi;
+			if (usesAi) {
+				try {
+					f = await generateFilter(description, settings);
+				} catch (e) {
+					// A rejected or exhausted key shouldn't leave you stuck: use the free built-in AI instead and say why.
+					if (e instanceof AiError && [401, 402, 403, 429].includes(e.status)) {
+						badKey = e.status === 429 ? 'Your AI provider is rate-limiting you.' : 'Your saved API key was rejected.';
+						useBuiltin = true;
+					} else throw e;
+				}
+			}
+			if (useBuiltin) {
 				try {
 					f = await builtinFilter(description); // free, no account needed
 				} catch {
@@ -77,6 +99,7 @@
 					note = 'Quick filter (AI unavailable right now). ';
 				}
 			}
+			if (!f) throw new Error('No filter was produced.');
 			onapply(f);
 			done = note + summary(f);
 		} catch (e) {
@@ -134,7 +157,7 @@
 				<label class="flex items-center gap-1"><input type="radio" class="accent-arxiv" checked={settings.provider === 'anthropic'} onchange={() => setProvider('anthropic')} /> Claude</label>
 				<label class="flex items-center gap-1"><input type="radio" class="accent-arxiv" checked={settings.provider === 'openai'} onchange={() => setProvider('openai')} /> OpenAI-compatible</label>
 			</div>
-			<input type="password" placeholder="API key" bind:value={settings.key} onchange={save} autocomplete="off"
+			<input type="password" placeholder="API key" bind:value={settings.key} onchange={save} autocomplete="off" autocapitalize="off" spellcheck="false" name="ai-api-key" data-1p-ignore data-lpignore="true"
 				class="w-full rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
 			<input placeholder="Model" bind:value={settings.model} onchange={save}
 				class="w-full rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
@@ -164,6 +187,7 @@
 			<button onclick={applyPasted} disabled={!pasted.trim()} class="font-semibold text-arxiv hover:underline disabled:opacity-40">Apply reply</button>
 		</div>
 	{/if}
+	{#if badKey}<p class="text-xs text-muted">{badKey} I used the free built-in AI instead. <button onclick={clearKey} class="font-semibold text-arxiv underline">Remove saved key</button></p>{/if}
 	{#if error}<p class="border-l-2 border-arxiv pl-3 text-xs">{error}</p>{/if}
 	{#if done}<p class="text-xs text-muted">{done}</p>{/if}
 </div>

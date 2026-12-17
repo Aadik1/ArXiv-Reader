@@ -4,6 +4,7 @@
 	import type { Paper } from '#lib/types.ts';
 	import Swipe from '#lib/Swipe.svelte';
 	import AiFilter from '#lib/AiFilter.svelte';
+	import { ALL_CATEGORIES } from '#lib/categories.ts';
 	import CategoryPicker from '#lib/CategoryPicker.svelte';
 	import Library from '#lib/Library.svelte';
 	import ProjectPicker from '#lib/ProjectPicker.svelte';
@@ -59,8 +60,9 @@
 		const raw = localStorage.getItem('arxiv-reader:settings');
 		if (raw) {
 			const s = JSON.parse(raw);
-			if (Array.isArray(s.cats)) cats = s.cats;
-			else if (typeof s.cats === 'string') cats = s.cats.split(',').map((c: string) => c.trim()).filter(Boolean);
+			const loaded = (Array.isArray(s.cats) ? s.cats : String(s.cats ?? '').split(/[\s,]+/)) as string[];
+			const clean = [...new Set(loaded.map((c) => String(c).trim()).filter((c) => ALL_CATEGORIES.some((k) => k.id === c)))];
+			if (clean.length) cats = clean; // drops anything that isn't a real arXiv category (for example a half-typed one from an older version)
 			keywords = s.keywords ?? keywords;
 		}
 		library.load();
