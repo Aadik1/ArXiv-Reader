@@ -21,3 +21,11 @@ The library (saved papers, projects, notes) can sync to a hidden app folder in t
 3. Credentials → Create OAuth client ID → **Web application**. Add the app's origins
    (`http://localhost:5173` and the deployed `https://….workers.dev` address) under **Authorised JavaScript origins**.
 4. Paste the client ID into `src/lib/config.ts`.
+
+## OneDrive sync
+
+1. Microsoft Entra admin centre → App registrations → New registration. Supported account types: "Personal Microsoft accounts and work/school accounts".
+2. Authentication → Add a platform → **Single-page application**, redirect URI = the app's origin
+   (`http://localhost:5173` and the deployed address).
+3. API permissions → Microsoft Graph → delegated → `Files.ReadWrite.AppFolder`.
+4. Paste the Application (client) ID into `MICROSOFT_CLIENT_ID` in `src/lib/config.ts`.

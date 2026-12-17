@@ -2,6 +2,8 @@
 	import { library } from './library.svelte.ts';
 	import ProjectPicker from './ProjectPicker.svelte';
 	import { drive } from './drive.svelte.ts';
+	import { onedrive } from './onedrive.svelte.ts';
+	const providers = [drive, onedrive].filter((p) => p.enabled);
 	import type { Paper } from './types.ts';
 
 	let { onread }: { onread: (p: Paper) => void } = $props();
@@ -99,20 +101,20 @@
 			<p class="mt-1">On iPhone, choose "Save to Files" to put it in iCloud Drive.</p>
 			{#if backupMsg}<p class="mt-1 text-ink">{backupMsg}</p>{/if}
 		</div>
-		{#if drive.enabled}
+		{#each providers as sync (sync.id)}
 			<div class="border-t border-rule pt-4 text-xs text-muted">
-				{#if drive.status === 'synced' || drive.status === 'saving'}
-					<p>{drive.status === 'saving' ? 'Saving to Google Drive…' : 'Synced with Google Drive'}{drive.lastSynced && drive.status === 'synced' ? ` · ${drive.lastSynced.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
-					<button onclick={() => drive.disconnect()} class="mt-1 underline hover:text-ink">Disconnect</button>
-				{:else if drive.status === 'connecting'}
-					<p>Connecting to Google Drive…</p>
+				{#if sync.status === 'synced' || sync.status === 'saving'}
+					<p>{sync.status === 'saving' ? `Saving to ${sync.name}…` : `Synced with ${sync.name}`}{sync.lastSynced && sync.status === 'synced' ? ` · ${sync.lastSynced.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+					<button onclick={() => sync.disconnect()} class="mt-1 underline hover:text-ink">Disconnect</button>
+				{:else if sync.status === 'connecting'}
+					<p>Connecting to {sync.name}…</p>
 				{:else}
-					<button onclick={() => drive.connect()} class="font-semibold tracking-wide text-arxiv uppercase hover:underline">Sync with Google Drive</button>
-					<p class="mt-1">Keeps your library on every device. Stored in a hidden app folder only this app can open.</p>
-					{#if drive.message}<p class="mt-1 text-arxiv">{drive.message}</p>{/if}
+					<button onclick={() => sync.connect()} class="font-semibold tracking-wide text-arxiv uppercase hover:underline">Sync with {sync.name}</button>
+					<p class="mt-1">Keeps your library on every device, in a private app folder only this app can open.</p>
+					{#if sync.message}<p class="mt-1 text-arxiv">{sync.message}</p>{/if}
 				{/if}
 			</div>
-		{/if}
+		{/each}
 	</aside>
 
 	<section>
