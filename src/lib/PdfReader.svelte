@@ -11,6 +11,8 @@
 	let current = $state(1);
 	let scroller: HTMLDivElement | undefined = $state();
 	let width = $state(0);
+	let zoom = $state(1); // our own, predictable zoom instead of the browser's twitchy pinch
+	const ZOOMS = [1, 1.25, 1.5, 2, 3];
 
 	let pdf: PDFDocumentProxy | undefined;
 	let task: { destroy: () => Promise<void> } | undefined;
@@ -67,7 +69,7 @@
 	/** Size every page placeholder up front (fit to width) so scrolling and the saved position are stable. */
 	async function layout() {
 		if (!pdf) return;
-		const avail = Math.max((scroller?.clientWidth ?? 360) - 16, 200);
+		const avail = Math.round(Math.max((scroller?.clientWidth ?? 360) - 16, 200) * zoom);
 		width = avail;
 		const first = await pdf.getPage(1);
 		const v1 = first.getViewport({ scale: 1 });
@@ -89,6 +91,19 @@
 		scroller?.querySelectorAll<HTMLElement>('[data-n]').forEach((el) => {
 			observer!.observe(el);
 		});
+	}
+
+	async function setZoom(dir: number) {
+		const i = Math.min(Math.max(ZOOMS.indexOf(zoom) + dir, 0), ZOOMS.length - 1);
+		if (ZOOMS[i] === zoom || !pdf) return;
+		const keep = current;
+		zoom = ZOOMS[i];
+		rendered.clear();
+		await layout();
+		await tick();
+		scroller?.querySelectorAll('canvas, a').forEach((el) => el.remove()); // drop the old drawings (links are re-made when pages redraw)
+		document.getElementById(`pg-${keep}`)?.scrollIntoView();
+		watch();
 	}
 
 	/** The "current" page is the one under the middle of the screen. */
@@ -208,10 +223,12 @@
 		</div>
 	{/if}
 
-	<div bind:this={scroller} {onscroll} class="absolute inset-0 overflow-y-auto overscroll-contain px-2 py-2 {status === 'ready' ? '' : 'invisible'}">
-		{#each pages as pg (pg.n)}
-			<div id="pg-{pg.n}" data-n={pg.n} class="relative mx-auto mb-2 bg-white shadow-sm" style="width:{pg.w}px;height:{pg.h}px"></div>
-		{/each}
+	<div bind:this={scroller} {onscroll} style="touch-action: pan-x pan-y" class="absolute inset-0 overflow-auto overscroll-contain px-2 py-2 {status === 'ready' ? '' : 'invisible'}">
+		<div class="mx-auto flex w-max min-w-full flex-col items-center">
+			{#each pages as pg (pg.n)}
+				<div id="pg-{pg.n}" data-n={pg.n} class="relative mb-2 shrink-0 bg-white shadow-sm" style="width:{pg.w}px;height:{pg.h}px"></div>
+			{/each}
+		</div>
 	</div>
 
 	{#if status === 'ready'}
@@ -219,7 +236,11 @@
 			{#if back}
 				<button onclick={goBack} class="pointer-events-auto rounded-full bg-ink px-4 py-2 text-xs font-semibold text-paper shadow-lg">← Back to page {back}</button>
 			{/if}
-			<span class="pointer-events-auto rounded-full bg-ink/80 px-3 py-2 text-xs text-paper shadow-lg">{current} / {pages.length}</span>
+			<span class="pointer-events-auto flex items-center rounded-full bg-ink/80 text-xs text-paper shadow-lg">
+				<button onclick={() => setZoom(-1)} disabled={zoom === ZOOMS[0]} class="px-4 py-2 text-base disabled:opacity-30" aria-label="Zoom out">−</button>
+				<span class="px-1">{current} / {pages.length}</span>
+				<button onclick={() => setZoom(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} class="px-4 py-2 text-base disabled:opacity-30" aria-label="Zoom in">+</button>
+			</span>
 		</div>
 	{/if}
 </div>
