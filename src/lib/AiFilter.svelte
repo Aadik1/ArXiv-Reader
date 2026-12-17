@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { exchangeCode, hasPendingLogin, startLogin } from './openrouter.ts';
 	import { DEFAULT_AI, buildPrompt, generateFilter, localFilter, parseFilter, type AiSettings } from './ai.ts';
 
 	let { onapply }: { onapply: (f: { include: string[]; exclude: string[]; categories: string[] }) => void } = $props();
@@ -15,8 +16,8 @@
 	let pasted = $state('');
 	let copied = $state(false);
 
-	onMount(async () => {
-		await finishLogin();
+	onMount(() => {
+		refreshPending();
 		try {
 			const raw = localStorage.getItem(KEY);
 			if (raw) settings = { ...DEFAULT_AI, ...JSON.parse(raw) };
@@ -26,48 +27,19 @@
 		}
 	});
 
-	// "Log in with OpenRouter": the user signs in to their own account and OpenRouter hands the app a key for it.
-	const b64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	let loginCode = $state('');
+	let pending = $state(false); // a login was started and not yet finished
+	const refreshPending = () => (pending = hasPendingLogin());
 
-	async function loginOpenRouter() {
-		const verifier = b64(crypto.getRandomValues(new Uint8Array(32)).buffer);
-		const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-		localStorage.setItem('arxiv-reader:or-verifier', verifier);
-		const u = new URL('https://openrouter.ai/auth');
-		u.searchParams.set('callback_url', window.location.origin + '/');
-		u.searchParams.set('code_challenge', challenge);
-		u.searchParams.set('code_challenge_method', 'S256');
-		window.location.href = u.toString();
-	}
-
-	async function finishLogin() {
-		const url = new URL(window.location.href);
-		const code = url.searchParams.get('code');
-		if (!code) return;
-		const verifier = localStorage.getItem('arxiv-reader:or-verifier');
-		localStorage.removeItem('arxiv-reader:or-verifier');
-		url.searchParams.delete('code');
-		history.replaceState(null, '', url.pathname + url.search);
-		if (!verifier) {
-			// Happens when the login was started in a different window or app than the one it returned to (common with home-screen apps on iPhone).
-			error = "Login finished in a different window than it started in, so it couldn't be completed. Try again, or paste your OpenRouter key under AI settings instead.";
-			showSettings = true;
-			return;
-		}
+	async function pasteCode() {
+		error = '';
 		try {
-			const res = await fetch('https://openrouter.ai/api/v1/auth/keys', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' })
-			});
-			if (!res.ok) throw new Error(`OpenRouter login failed (${res.status})`);
-			const { key } = await res.json();
-			settings = { provider: 'openai', key, model: 'openrouter/auto', baseUrl: 'https://openrouter.ai/api/v1' };
-			localStorage.setItem(KEY, JSON.stringify(settings));
+			settings = { ...DEFAULT_AI, ...(await exchangeCode(loginCode)) };
+			loginCode = '';
+			refreshPending();
 			done = 'Logged in with OpenRouter. Describe what you want and press Create filter.';
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
-			showSettings = true;
 		}
 	}
 
@@ -125,6 +97,8 @@
 	}
 </script>
 
+<svelte:window onfocus={refreshPending} />
+
 <div class="space-y-2">
 	<div class="flex items-center justify-between">
 		<span class="text-xs font-semibold tracking-widest text-muted uppercase">Describe what you want</span>
@@ -136,8 +110,15 @@
 			{#if viaOpenRouter}
 				<p class="font-semibold text-ink">Logged in with OpenRouter ✓</p>
 			{:else}
-				<button onclick={loginOpenRouter} class="w-full rounded-full border border-arxiv px-3 py-2 font-semibold text-arxiv hover:bg-arxiv/5">Log in with OpenRouter</button>
-				<p class="text-muted">Sign in to your own account. Needs a small credit, or choose a free model. If you installed the app on your iPhone, this can fail: paste a key from openrouter.ai/keys below instead.</p>
+				<button onclick={startLogin} class="w-full rounded-full border border-arxiv px-3 py-2 font-semibold text-arxiv hover:bg-arxiv/5">Log in with OpenRouter</button>
+				<p class="text-muted">Sign in to your own account. Needs a small credit, or choose a free model.</p>
+				{#if pending}
+					<p class="text-muted">On an installed iPhone app the login ends on a page showing a code. Copy it and paste it here:</p>
+					<div class="flex gap-2">
+						<input bind:value={loginCode} placeholder="Paste login code" class="min-w-0 flex-1 rounded-sm border border-rule bg-white/70 px-2 py-1.5 focus:border-arxiv focus:outline-none" />
+						<button onclick={pasteCode} disabled={!loginCode.trim()} class="font-semibold text-arxiv disabled:opacity-40">Use</button>
+					</div>
+				{/if}
 				<p class="pt-1 font-semibold text-muted">Or use your own key</p>
 			{/if}
 			<div class="flex gap-3">
