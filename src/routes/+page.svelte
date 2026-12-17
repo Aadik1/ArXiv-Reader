@@ -92,9 +92,9 @@
 			The Daily <span class="text-arxiv">Preprint</span>
 		</h1>
 		<p class="mt-2 text-xs tracking-widest text-muted uppercase">{today}</p>
-		<button onclick={() => (swiping = true)} disabled={loading || !shown.length}
+		<button onclick={() => (swiping = true)} disabled={loading || !ranked.length}
 			class="mt-4 rounded-full bg-arxiv px-5 py-2 text-xs font-semibold tracking-widest text-white uppercase disabled:opacity-40">
-			Browse {shown.length} · {saved.length} saved
+			Browse {ranked.length} · {saved.length} saved
 		</button>
 	</header>
 
@@ -176,7 +176,7 @@
 {/if}
 
 {#if swiping}
-	<Swipe papers={shown.map((r) => r.paper)} {saved}
+	<Swipe papers={ranked.map((r) => r.paper)} matched={Object.fromEntries(ranked.map((r) => [r.paper.id, r.matched]))} {saved}
 		ontoggle={(p) => (saved = saved.includes(p.id) ? saved.filter((x) => x !== p.id) : [...saved, p.id])}
 		onread={(p) => (openId = p.id)}
 		onclose={() => (swiping = false)} />

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { Paper } from './types.ts';
 
-	let { papers, saved, ontoggle, onread, onclose }: {
+	let { papers, matched, saved, ontoggle, onread, onclose }: {
 		papers: Paper[];
+		matched: Record<string, string[]>;
 		saved: string[];
 		ontoggle: (p: Paper) => void;
 		onread: (p: Paper) => void;
@@ -17,6 +18,7 @@
 	const THRESH = 100;
 
 	function down(e: PointerEvent) {
+		if (busy) return;
 		start = e.clientX;
 		moved = false;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -34,10 +36,36 @@
 		else if (!moved && card) onread(card);
 		dx = 0;
 	}
-	function go(d: number) {
+	let anim = $state(false); // true while the card is flying off or settling in
+	let fade = $state(1);
+	let busy = false;
+
+	const frame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+	async function go(d: number) {
 		const n = i + d;
-		if (n >= 0 && n < papers.length) i = n;
+		if (busy || n < 0 || n >= papers.length) {
+			dx = 0; // bounce back at either end
+			return;
+		}
+		busy = true;
+		// 1. fly off in the direction of travel
+		anim = true;
+		dx = -d * Math.min(window.innerWidth, 500);
+		fade = 0;
+		await new Promise((r) => setTimeout(r, 180));
+		// 2. swap content and park the new card on the opposite side, invisible, no transition
+		anim = false;
+		i = n;
+		dx = d * 60;
+		await frame();
+		// 3. glide into place
+		anim = true;
 		dx = 0;
+		fade = 1;
+		await new Promise((r) => setTimeout(r, 220));
+		anim = false;
+		busy = false;
 	}
 	const isSaved = $derived(!!card && saved.includes(card.id));
 	function key(e: KeyboardEvent) {
@@ -61,10 +89,12 @@
 			<article
 				class="w-full max-w-md touch-pan-y rounded-sm border border-rule bg-white/70 p-6 shadow-lg select-none"
 				style:transform="translateX({dx}px) rotate({dx / 25}deg)"
-				style:transition={start === null ? 'transform 0.2s' : 'none'}
+				style:opacity={fade}
+				style:transition={anim ? 'transform 0.2s ease-out, opacity 0.2s ease-out' : start === null && dx === 0 ? 'transform 0.2s ease-out' : 'none'}
 				onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
 			>
-				<p class="text-xs font-semibold text-arxiv">{card.categories[0]}</p>
+				<p class="flex flex-wrap items-center gap-2 text-xs"><span class="font-semibold text-arxiv">{card.categories[0]}</span>
+					{#each matched[card.id] ?? [] as m}<span class="rounded-full bg-arxiv/10 px-2 py-0.5 text-arxiv">{m}</span>{:else}<span class="text-muted">no keyword match</span>{/each}</p>
 				<h2 class="mt-2 font-serif text-2xl leading-snug font-bold">{card.title}</h2>
 				<p class="mt-2 text-sm text-muted">{card.authors.slice(0, 3).join(', ')}{card.authors.length > 3 ? ' et al.' : ''}</p>
 				<p class="mt-4 line-clamp-[10] font-serif text-[15px] leading-relaxed">{card.abstract}</p>
