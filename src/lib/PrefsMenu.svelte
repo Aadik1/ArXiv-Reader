@@ -4,19 +4,17 @@
 
 	let { up = false, onhelp }: { up?: boolean; onhelp?: () => void } = $props();
 	let openMenu = $state(false);
-	let root: HTMLDivElement;
 
 	const themes = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] as const;
 	const sizes = [['s', 'A'], ['m', 'A'], ['l', 'A']] as const;
 </script>
 
-<svelte:window onclick={(e) => { if (openMenu && root && !root.contains(e.target as Node)) openMenu = false; }} />
-
-<div bind:this={root} class="relative">
+<div class="relative">
 	<button onclick={() => (openMenu = !openMenu)} aria-label="Appearance" aria-expanded={openMenu}
 		class="px-3 py-2 text-sm font-semibold tracking-wide {openMenu ? 'text-arxiv' : 'text-muted hover:text-ink'}">Aa</button>
 	{#if openMenu}
-		<div class="absolute right-0 z-40 w-56 rounded-sm border border-rule bg-paper p-3 text-sm shadow-xl {up ? 'bottom-full mb-2' : 'mt-2'}">
+		<button class="fixed inset-0 z-30 cursor-default" aria-label="Close menu" tabindex="-1" onclick={() => (openMenu = false)}></button>
+		<div class="absolute right-0 z-40 w-64 rounded-sm border border-rule bg-paper p-3 text-sm shadow-xl {up ? 'bottom-full mb-2' : 'mt-2'}">
 			<p class="mb-1 text-[11px] font-semibold tracking-widest text-muted uppercase">Theme</p>
 			<div class="flex overflow-hidden rounded-sm border border-rule">
 				{#each themes as [v, label]}

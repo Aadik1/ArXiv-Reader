@@ -20,7 +20,9 @@
 		＋ Project{count ? ` (${count})` : ''}
 	</button>
 	{#if openMenu}
-		<div class="absolute {align === 'right' ? 'right-0' : 'left-0'} z-30 {up ? 'bottom-full mb-2' : 'mt-2'} w-60 rounded-sm border border-rule bg-paper p-3 text-sm shadow-xl">
+		<!-- full-screen invisible layer: a tap anywhere outside the box closes it -->
+		<button class="fixed inset-0 z-30 cursor-default" aria-label="Close menu" tabindex="-1" onclick={() => (openMenu = false)}></button>
+		<div class="absolute {align === 'right' ? 'right-0' : 'left-0'} z-40 {up ? 'bottom-full mb-2' : 'mt-2'} w-60 rounded-sm border border-rule bg-paper p-3 text-sm shadow-xl">
 			{#each library.projects as pr (pr.id)}
 				<label class="flex cursor-pointer items-center gap-2 py-1">
 					<input type="checkbox" class="accent-arxiv" checked={pr.ids.includes(paper.id)}

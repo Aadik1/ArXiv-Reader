@@ -5,7 +5,6 @@
 
 	let openMenu = $state(false);
 	let q = $state('');
-	let root: HTMLDivElement;
 
 	const groups = $derived(
 		CATEGORY_GROUPS.map((g) => ({
@@ -27,14 +26,11 @@
 		timer = setTimeout(() => onchange?.(), 500); // wait for a burst of ticks to finish
 	}
 
-	function outside(e: MouseEvent) {
-		if (openMenu && root && !root.contains(e.target as Node)) openMenu = false;
-	}
 </script>
 
-<svelte:window onclick={outside} onkeydown={(e) => e.key === 'Escape' && (openMenu = false)} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (openMenu = false)} />
 
-<div bind:this={root} class="relative">
+<div class="relative">
 	<div class="flex flex-wrap gap-1.5">
 		{#each value as id (id)}
 			<span class="inline-flex items-center gap-1 rounded-full bg-arxiv/10 py-0.5 pr-1 pl-2.5 text-xs text-arxiv" title={nameOf(id)}>
@@ -51,7 +47,8 @@
 
 	{#if value.length >= MAX}<p class="mt-1 text-xs text-muted">Up to {MAX} categories.</p>{/if}
 	{#if openMenu}
-		<div class="absolute z-30 mt-1 w-full min-w-64 rounded-sm border border-rule bg-paper shadow-xl">
+		<button class="fixed inset-0 z-30 cursor-default" aria-label="Close menu" tabindex="-1" onclick={() => (openMenu = false)}></button>
+		<div class="absolute z-40 mt-1 w-full min-w-64 rounded-sm border border-rule bg-paper shadow-xl">
 			<input bind:value={q} placeholder="Search, e.g. quantum or cs.LG"
 				class="w-full border-b border-rule bg-transparent px-3 py-2 text-sm focus:outline-none" />
 			<div class="max-h-80 overflow-y-auto py-1">
