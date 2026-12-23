@@ -3,5 +3,7 @@
 	"compatibility_date": "2026-12-01",
 	"compatibility_flags": ["nodejs_compat"],
 	// Built-in free AI for the filter box (Cloudflare Workers AI free allowance)
-	"ai": { "binding": "AI" }
+	"ai": { "binding": "AI" },
+	// Daily-reminder subscriptions and push keys
+	"kv_namespaces": [{ "binding": "PUSH", "id": "bc98e8318a4a48bda2ea2b6717ac1024" }]
 }
