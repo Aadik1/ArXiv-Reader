@@ -136,7 +136,19 @@
 		ready = true;
 		load();
 		const stamp = setInterval(() => seen.touch(), 5 * 60 * 1000);
-		return () => clearInterval(stamp);
+		// An installed app can stay alive for days, so fetch again when you come back to it after a while.
+		let loadedAt = Date.now();
+		const wake = () => {
+			if (document.visibilityState !== 'visible' || Date.now() - loadedAt < 15 * 60 * 1000 || loading) return;
+			loadedAt = Date.now();
+			seen.load();
+			load();
+		};
+		document.addEventListener('visibilitychange', wake);
+		return () => {
+			clearInterval(stamp);
+			document.removeEventListener('visibilitychange', wake);
+		};
 	});
 
 	$effect(() => {
@@ -182,6 +194,10 @@
 		pushOverlay();
 	}
 	function startBrowse() {
+		// Resume where you were, unless there are new papers before that point: start at the first of those.
+		const at = browseList.findIndex((r) => r.paper.id === browseId);
+		const firstNew = browseList.findIndex((r) => seen.isNew(r.paper.id, r.paper.published));
+		if (firstNew >= 0 && (at < 0 || firstNew < at)) browseId = browseList[firstNew].paper.id;
 		swiping = true;
 		pushOverlay();
 	}
